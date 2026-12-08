@@ -131,6 +131,10 @@ final class RouterAndResourcesTest extends TestCase {
 		$lowerBearer = $router->handle(new Request('GET', '/v1/sites', [], ['Authorization' => 'bearer ' . $admin['token']]), 1700000033);
 		$this->assertSame(200, $lowerBearer->statusCode);
 
+		// An explicit Authorization header cannot borrow a logged-in user's session.
+		$this->assertSame(400, $router->handle(new Request('GET', '/v1/sites', [], $auth, '', '127.0.0.1', true, 1))->statusCode);
+		$this->assertSame(401, $router->handle(new Request('GET', '/v1/sites', [], ['Authorization' => 'Bearer']))->statusCode);
+
 		// Tokens collection CRUD + :revoke.
 		$tCreate = $router->handle(new Request('POST', '/v1/tokens', [], $auth + ['Content-Type' => 'application/json'], json_encode(['display_name' => 'SubToken', 'scopes' => ['read'], 'ttl_days' => 30], JSON_THROW_ON_ERROR)), 1700000034);
 		$this->assertSame(201, $tCreate->statusCode);
@@ -271,6 +275,7 @@ final class RouterAndResourcesTest extends TestCase {
 		$this->assertSame('https://ops.example.com', $opt->resolvedHeaders()['Access-Control-Allow-Origin']);
 		$this->assertSame('true', $opt->resolvedHeaders()['Access-Control-Allow-Credentials']);
 		$this->assertStringContainsString('X-CSRF-Token', $opt->resolvedHeaders()['Access-Control-Allow-Headers']);
+		$this->assertContains('X-Cacti-CSRF-Token', explode(', ', $opt->resolvedHeaders()['Access-Control-Allow-Headers']));
 
 		// Non-allowlisted origin receives no Access-Control-Allow-Origin header.
 		$optBad = $router->handle(new Request('OPTIONS', '/v1/sites', [], ['Origin' => 'https://evil.example.net'], '', '127.0.0.1', true), 1700000011);

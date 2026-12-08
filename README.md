@@ -134,7 +134,7 @@ function myplugin_api_register_resources(array $registrar): array {
 - **Secrets at rest:** Only SHA-256 digests of Application Passwords are stored in `plugin_api_tokens`. Plaintext secrets are emitted once at creation and never logged or exported. Poller DB credentials and SNMP credentials are excluded from API serializers.
 - **Injection defense:** AIP-160 filters and AIP-132 `order_by` clauses are parsed by recursive descent and compiled exclusively against per-resource allowlisted column identifiers with bound SQL parameters.
 - **Mass-assignment defense:** `PATCH` requests require an explicit `update_mask` validated against mutable allowlists; fields outside the mask are discarded and immutable fields fail with `400 INVALID_ARGUMENT`.
-- **Transport and browser headers:** Every response emits `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, and `X-Frame-Options: DENY`. Request bodies are bounded (`api_max_body_bytes`, default 1 MiB) and require `application/json`. CORS honors an explicit allowlist and never emits `Access-Control-Allow-Credentials: true` with `*`. Session-authenticated writes require a valid `X-CSRF-Token`.
+- **Transport and browser headers:** Every response emits `X-Content-Type-Options: nosniff`, `Cache-Control: no-store`, and `X-Frame-Options: DENY`. Request bodies are bounded (`api_max_body_bytes`, default 1 MiB) and require `application/json`. CORS honors an explicit allowlist and never emits `Access-Control-Allow-Credentials: true` with `*`. Send application passwords on cookie-free requests. Browser writes use the Cacti session cookie and the REST form's `api_csrf_token` value in `X-CSRF-Token`. A browser JSON POST must also send its Cacti form's `__csrf_magic` value in `X-Cacti-CSRF-Token`.
 - **Rate limiting:** Fixed-window counters throttle both authenticated principals and repeated failed token attempts by IP, returning `429 RESOURCE_EXHAUSTED`, `Retry-After`, and `X-RateLimit-*` headers.
 
 ## Requirements and compatibility
@@ -152,6 +152,13 @@ CACTI_PATH=/path/to/cacti composer phpstan
 ```
 
 CI runs PHP 8.0 entry-point lint, unit/security/PHPDoc coverage suites across PHP 8.2 to 8.5 with `pcov` (`clover.xml` enforcing >= 85% line coverage), PHPStan Level 9 against Cacti 1.2.31 symbols, and live MariaDB 11.8 integration tests against Cacti `release/1.2.31` and `1.2.x`.
+
+To exercise bearer and browser authentication, run the opt-in HTTP test against a disposable loopback Cacti installation. Use a local Cacti account with permission to create sites and open the REST token page. The test issues temporary application passwords, signs in through the Cacti login form, checks persisted writes in MariaDB, and cleans up its fixtures.
+
+```bash
+CACTI_PATH=/path/to/cacti python3 tests/E2E/http_auth.py \
+  --base-url http://localhost/cacti --user test-admin --password-file /path/to/private-password
+```
 
 ## References
 

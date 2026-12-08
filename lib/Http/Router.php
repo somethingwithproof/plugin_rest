@@ -224,9 +224,12 @@ final class Router {
 	private function authenticate(Request $request, int $now): Principal {
 		$bearer = $request->bearerToken();
 
-		if ($bearer !== null) {
+		if ($request->header('Authorization') !== null) {
+			if ($request->sessionUserId !== null || $request->header('Cookie') !== null) {
+				throw ApiException::invalidArgument('Send a bearer token or browser credentials separately.');
+			}
 			try {
-				return $this->tokenService->authenticate($bearer, $request->clientIp, $now);
+				return $this->tokenService->authenticate($bearer ?? '', $request->clientIp, $now);
 			} catch (ApiException $e) {
 				$this->rateLimiter->consume('ip:' . $request->clientIp, $this->settings->rateLimitPerMin, $now);
 

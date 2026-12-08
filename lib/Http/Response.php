@@ -159,7 +159,7 @@ final class Response {
 		$corsHeaders = [
 			'Access-Control-Allow-Origin'   => $matchedOrigin,
 			'Access-Control-Allow-Methods'  => 'GET, POST, PATCH, DELETE, OPTIONS',
-			'Access-Control-Allow-Headers'  => 'Authorization, Content-Type, If-Match, Idempotency-Key, Accept, X-CSRF-Token',
+			'Access-Control-Allow-Headers'  => 'Authorization, Content-Type, If-Match, Idempotency-Key, Accept, X-CSRF-Token, X-Cacti-CSRF-Token',
 			'Access-Control-Expose-Headers' => 'ETag, Retry-After, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset',
 			'Vary'                          => 'Origin',
 		];
