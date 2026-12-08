@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -57,7 +57,7 @@ function api_refuse_unsupported_php(): bool {
 		return false;
 	}
 
-	$message = __('The REST API plugin requires PHP %s or later. This server runs PHP %s, so the plugin was not installed or enabled.', '8.2.0', PHP_VERSION, 'api');
+	$message = __('The REST API plugin requires PHP %s or later. This server runs PHP %s, so the plugin was not installed or enabled.', '8.2.0', PHP_VERSION, 'rest');
 
 	cacti_log('ERROR: ' . $message, false, 'API');
 
@@ -75,7 +75,7 @@ function api_refuse_unsupported_php(): bool {
  *
  * @return array<string, string>
  */
-function plugin_api_version(): array {
+function plugin_rest_version(): array {
 	$info = parse_ini_file(__DIR__ . '/INFO', true);
 
 	if (!is_array($info) || !isset($info['info']) || !is_array($info['info'])) {
@@ -96,12 +96,12 @@ function plugin_api_version(): array {
  *
  * @return void
  */
-function plugin_api_install(): void {
+function plugin_rest_install(): void {
 	if (api_refuse_unsupported_php()) {
 		return;
 	}
 
-	plugin_api_upgrade();
+	plugin_rest_upgrade();
 }
 
 /**
@@ -109,12 +109,12 @@ function plugin_api_install(): void {
  *
  * @return bool
  */
-function plugin_api_check_config(): bool {
+function plugin_rest_check_config(): bool {
 	if (api_refuse_unsupported_php()) {
 		return false;
 	}
 
-	return plugin_api_upgrade();
+	return plugin_rest_upgrade();
 }
 
 /**
@@ -122,12 +122,12 @@ function plugin_api_check_config(): bool {
  *
  * @return bool
  */
-function plugin_api_upgrade(): bool {
+function plugin_rest_upgrade(): bool {
 	if (!api_boot()) {
 		return false;
 	}
 
-	$info   = plugin_api_version();
+	$info   = plugin_rest_version();
 	$schema = new \Somethingwithproof\Api\Schema(false);
 
 	if ($schema->isCurrent() && $schema->recordedPluginVersion() === ($info['version'] ?? '') && $schema->hooksRegistered()) {
@@ -163,11 +163,11 @@ function api_setup_hooks(): void {
 	$enabled = (new \Somethingwithproof\Api\Schema(false))->pluginEnabled();
 
 	foreach (\Somethingwithproof\Api\Schema::HOOKS as $hook => $function) {
-		api_plugin_register_hook('api', $hook, $function, 'setup.php', $enabled);
+		api_plugin_register_hook('rest', $hook, $function, 'setup.php', $enabled);
 	}
 
 	foreach (\Somethingwithproof\Api\Pages::realms() as $realm) {
-		api_plugin_register_realm('api', implode(',', $realm['files']), $realm['name'], $realm['default']);
+		api_plugin_register_realm('rest', implode(',', $realm['files']), $realm['name'], $realm['default']);
 	}
 }
 
@@ -176,7 +176,7 @@ function api_setup_hooks(): void {
  *
  * @return void
  */
-function plugin_api_uninstall(): void {
+function plugin_rest_uninstall(): void {
 	if (!api_boot()) {
 		return;
 	}
@@ -185,7 +185,7 @@ function plugin_api_uninstall(): void {
 
 	if (read_config_option('api_uninstall_keep_tables') == 'on') {
 		$schema->untrackTables();
-		cacti_log('NOTE: Uninstall kept plugin_api tables as configured', false, 'API');
+		cacti_log('NOTE: Uninstall kept plugin_rest tables as configured', false, 'API');
 	} else {
 		$schema->forgetVersion();
 	}
@@ -291,7 +291,7 @@ function api_router(): \Somethingwithproof\Api\Http\Router {
 	$repo     = new \Somethingwithproof\Api\Repository\CactiApiRepository(false);
 	$settings = api_settings();
 	$registry = api_resource_registry();
-	$info     = plugin_api_version();
+	$info     = plugin_rest_version();
 
 	$csrfValidator = static function (string $token): bool {
 		if ($token === '') {
@@ -341,11 +341,11 @@ function api_config_arrays(): void {
 	}
 
 	foreach (\Somethingwithproof\Api\Pages::menu() as $file => $title) {
-		$menu[__('Configuration')]['plugins/api/' . $file] = $title;
+		$menu[__('Configuration')]['plugins/rest/' . $file] = $title;
 	}
 
 	if (in_array(get_current_page(), \Somethingwithproof\Api\Pages::upgradeTriggers(), true)) {
-		plugin_api_upgrade();
+		plugin_rest_upgrade();
 	}
 }
 
@@ -365,7 +365,7 @@ function api_config_settings(): void {
 		return;
 	}
 
-	$tabs['api']     = __('REST API', 'api');
+	$tabs['api']     = __('REST API', 'rest');
 	$settings['api'] = \Somethingwithproof\Api\Settings::form();
 }
 
@@ -404,7 +404,7 @@ function api_auth_alternate_realms(): void {
 	}
 	$deferred = array();
 
-	if (!api_plugin_is_enabled('api')) {
+	if (!api_plugin_is_enabled('rest')) {
 		return;
 	}
 
@@ -451,7 +451,7 @@ function api_page_allowed(): bool {
  * @return bool
  */
 function api_page_start(): bool {
-	if (api_boot() && api_plugin_is_enabled('api')) {
+	if (api_boot() && api_plugin_is_enabled('rest')) {
 		if (api_page_allowed()) {
 			return true;
 		}
@@ -462,8 +462,8 @@ function api_page_start(): bool {
 	}
 
 	top_header();
-	html_start_box(__('Google AIP REST API', 'api'), '100%', false, 3, 'center', '');
-	print '<tr><td>' . html_escape(api_php_supported() ? __('The REST API plugin is not enabled.', 'api') : __('The REST API plugin requires PHP %s or later.', '8.2.0', 'api')) . '</td></tr>';
+	html_start_box(__('Google AIP REST API', 'rest'), '100%', false, 3, 'center', '');
+	print '<tr><td>' . html_escape(api_php_supported() ? __('The REST API plugin is not enabled.', 'rest') : __('The REST API plugin requires PHP %s or later.', '8.2.0', 'rest')) . '</td></tr>';
 	html_end_box();
 	bottom_footer();
 
@@ -546,7 +546,7 @@ function api_doctor_register_debug_info($context = array()): array {
 		return array();
 	}
 
-	$version = plugin_api_version();
+	$version = plugin_rest_version();
 
 	return \Somethingwithproof\Api\Integration\DoctorChecks::debugInfo(
 		static function (): \Somethingwithproof\Api\Repository\ApiRepositoryInterface {
@@ -563,7 +563,7 @@ function api_doctor_register_debug_info($context = array()): array {
 }
 
 /**
- * Decoupled abilities_register hook exposing api-get-status, api-list-operations, and api-get-openapi.
+ * Expose the read-only REST resources through the MCP registrar.
  *
  * @param mixed $registrar Abilities registrar object.
  * @return void
@@ -573,7 +573,7 @@ function api_abilities_register($registrar): void {
 		return;
 	}
 
-	$info = plugin_api_version();
+	$info = plugin_rest_version();
 
 	\Somethingwithproof\Api\Integration\McpAbilities::register(
 		$registrar,
@@ -589,6 +589,23 @@ function api_abilities_register($registrar): void {
 		static function (int $userId): bool {
 			return \Somethingwithproof\Api\Integration\McpAbilities::userHasViewRealm($userId);
 		},
-		$info['version'] ?? '0.1.0'
+		$info['version'] ?? '0.1.0',
+		'api_page_token_secret'
 	);
+}
+
+/** Run the operation worker outside the polling cycle. */
+function api_start_device_worker(): void {
+	global $config;
+	if (api_boot() && ((int) $config['poller_id'] === 1 || $config['connection'] === 'online')) {
+		exec_background(PHP_BINARY, cacti_escapeshellarg(__DIR__ . '/cli/device-operations.php'));
+	}
+}
+
+/** Apply REST graph options within the native renderer.
+ * @param array<string,mixed> $options Native RRDtool arguments.
+ * @return array<string,mixed>
+ */
+function api_graph_options(array $options): array {
+	return api_boot() ? \Somethingwithproof\Api\Integration\GraphRenderer::graphOptions($options) : $options;
 }

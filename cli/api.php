@@ -4,8 +4,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -26,7 +26,7 @@ $dir = __DIR__;
 chdir($dir . '/../../..');
 
 require('./include/cli_check.php');
-require_once($config['base_path'] . '/plugins/api/setup.php');
+require_once($config['base_path'] . '/plugins/rest/setup.php');
 
 if (api_refuse_unsupported_php()) {
 	exit(1);
@@ -35,7 +35,7 @@ if (api_refuse_unsupported_php()) {
 api_boot();
 
 $args   = array_slice($argv, 1);
-$info   = plugin_api_version();
+$info   = plugin_rest_version();
 $runner = new \Somethingwithproof\Api\Cli\CliRunner(
 	new \Somethingwithproof\Api\Repository\CactiApiRepository(false),
 	api_settings(),

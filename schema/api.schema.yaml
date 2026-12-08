@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-# Static configuration schema for plugin_api (Config vs State separation).
+# Static configuration schema for plugin_rest (Config vs State separation).
 # Describes declarative configuration keys managed by Cacti settings and
 # CasC providers. Runtime state tables (plugin_api_tokens,
 # plugin_api_operations, plugin_api_idempotency, plugin_api_rate_limits) are

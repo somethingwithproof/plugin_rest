@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -21,7 +21,10 @@ declare(strict_types=1);
 
 namespace Somethingwithproof\Api\Resource;
 
+use Somethingwithproof\Api\Aip\FilterParser;
+use Somethingwithproof\Api\Aip\SqlFilterCompiler;
 use Somethingwithproof\Api\Aip\ApiException;
+use Somethingwithproof\Api\Aip\OrderByParser;
 use Somethingwithproof\Api\Aip\ResourceName;
 use Somethingwithproof\Api\Auth\Principal;
 use Somethingwithproof\Api\Http\Request;
@@ -32,6 +35,9 @@ use Somethingwithproof\Api\Pages;
  * Google AIP resource controller for WordPress-style Application Passwords (tokens/{token}).
  */
 final class TokensResource implements ResourceHandlerInterface {
+	/** @var list<string> Scalar metadata fields available to list queries. */
+	private const QUERY_FIELDS = ['id', 'userId', 'displayName', 'createTime', 'expireTime', 'lastUsedTime', 'revoked', 'revokeTime'];
+
 	/**
 	 * Allowlisted readable fields accepted by read_mask.
 	 *
@@ -67,6 +73,13 @@ final class TokensResource implements ResourceHandlerInterface {
 
 		$rows  = $ctx->repository->listTokens($ctx->principal->isAdmin ? null : $ctx->principal->userId);
 		$items = array_map(static fn (array $r): array => $ctx->tokens->toAipArray($r), $rows);
+
+		$filter = FilterParser::parse($request->queryParam('filter') ?? '');
+		$items = SqlFilterCompiler::filterRecords($items, $filter, self::QUERY_FIELDS);
+		$order = OrderByParser::parse($request->queryParam('order_by') ?? '', array_combine(self::QUERY_FIELDS, self::QUERY_FIELDS));
+		if ($order !== []) {
+			$items = OrderByParser::sortRecords($items, $order);
+		}
 
 		return Response::ok($ctx->paginate('tokens', $items, $request, self::READABLE_FIELDS));
 	}

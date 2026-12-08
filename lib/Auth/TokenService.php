@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -138,10 +138,11 @@ final class TokenService {
 	 * @param string $rawToken Raw Authorization Bearer token value.
 	 * @param string $clientIp Client IP address for CIDR allowlist validation.
 	 * @param int    $now      Current Unix timestamp.
+	 * @param bool $recordUse Record use when dispatch authenticates, after bootstrap.
 	 * @return Principal
 	 * @throws ApiException With 401 UNAUTHENTICATED or 403 PERMISSION_DENIED on invalid credentials.
 	 */
-	public function authenticate(string $rawToken, string $clientIp, int $now): Principal {
+	public function authenticate(string $rawToken, string $clientIp, int $now, bool $recordUse = true): Principal {
 		if (strlen($rawToken) !== 67 || preg_match(self::TOKEN_PATTERN, $rawToken, $matches) !== 1) {
 			throw ApiException::unauthenticated('Invalid bearer token format.');
 		}
@@ -184,7 +185,9 @@ final class TokenService {
 			throw ApiException::unauthenticated('Token owner account is disabled or locked.');
 		}
 
-		$this->repository->touchTokenLastUsed($matched['id'], $now);
+		if ($recordUse) {
+			$this->repository->touchTokenLastUsed($matched['id'], $now);
+		}
 
 		$realms  = $this->repository->getUserRealms($user['id']);
 		$scopes  = self::splitCsv($matched['scopes']);

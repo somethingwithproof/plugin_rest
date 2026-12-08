@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -284,7 +284,10 @@ final class DevicesResource implements ResourceHandlerInterface {
 				$ctx->principal->userId,
 				'device.' . $method,
 				ResourceName::build('devices', $intId),
-				['deviceId' => $intId, 'action' => $method],
+				[
+					'deviceId' => $intId, 'action' => $method, 'collectorId' => is_numeric($existing['poller_id'] ?? null) ? (int) $existing['poller_id'] : 1,
+					'authMethod' => $ctx->principal->authMethod, 'tokenId' => $ctx->principal->tokenId,
+				],
 				$ctx->now
 			);
 

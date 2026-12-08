@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -23,6 +23,7 @@ namespace Somethingwithproof\Api\Resource;
 
 use Somethingwithproof\Api\Aip\ApiException;
 use Somethingwithproof\Api\Aip\FilterParser;
+use Somethingwithproof\Api\Aip\OrderByParser;
 use Somethingwithproof\Api\Aip\ResourceName;
 use Somethingwithproof\Api\Aip\SqlFilterCompiler;
 use Somethingwithproof\Api\Auth\Principal;
@@ -34,6 +35,9 @@ use Somethingwithproof\Api\Pages;
  * Google AIP-151 Long-Running Operations resource controller (operations/{operation}).
  */
 final class OperationsResource implements ResourceHandlerInterface {
+	/** @var list<string> Scalar metadata fields available to list queries. */
+	private const QUERY_FIELDS = ['id', 'done', 'createTime', 'updateTime'];
+
 	/**
 	 * Allowlisted readable fields accepted by read_mask.
 	 *
@@ -65,9 +69,10 @@ final class OperationsResource implements ResourceHandlerInterface {
 
 		$items  = $ctx->operations->list($ctx->principal->userId, $ctx->principal->isAdmin);
 		$filter = FilterParser::parse($request->queryParam('filter') ?? '');
-
-		if ($filter !== null) {
-			$items = SqlFilterCompiler::filterRecords($items, $filter, ['id', 'done']);
+		$items = SqlFilterCompiler::filterRecords($items, $filter, self::QUERY_FIELDS);
+		$order = OrderByParser::parse($request->queryParam('order_by') ?? '', array_combine(self::QUERY_FIELDS, self::QUERY_FIELDS));
+		if ($order !== []) {
+			$items = OrderByParser::sortRecords($items, $order);
 		}
 
 		return Response::ok($ctx->paginate('operations', $items, $request, self::READABLE_FIELDS));

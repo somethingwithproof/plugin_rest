@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -21,6 +21,7 @@ declare(strict_types=1);
 
 namespace Somethingwithproof\Api\Resource;
 
+use Somethingwithproof\Api\Integration\GraphRenderer;
 use Somethingwithproof\Api\Aip\ApiException;
 use Somethingwithproof\Api\Aip\Etag;
 use Somethingwithproof\Api\Aip\FilterParser;
@@ -93,7 +94,7 @@ final class GraphsResource implements ResourceHandlerInterface {
 		foreach ($rows as $row) {
 			$graphId = is_numeric($row['id'] ?? null) ? (int) $row['id'] : 0;
 
-			if ($ctx->principal->isAdmin || $ctx->repository->isGraphAllowedForUser($ctx->principal->userId, $graphId)) {
+			if ($ctx->repository->isGraphAllowedForUser($ctx->principal->userId, $graphId)) {
 				$visible[] = self::serialize($row, $deviceId !== null);
 			}
 		}
@@ -179,15 +180,28 @@ final class GraphsResource implements ResourceHandlerInterface {
 
 		$hostId = is_numeric($row['host_id'] ?? null) ? (int) $row['host_id'] : 0;
 
-		return Response::ok([
+		global $config;
+		$includeImage = $body['includeImage'] ?? false;
+		if (!is_bool($includeImage)) {
+			throw ApiException::invalidArgument('includeImage must be a boolean.');
+		}
+
+		$metadata = [
 			'graph'       => $deviceId !== null ? ResourceName::deviceGraph($deviceId, $intId) : ResourceName::build('graphs', $intId),
 			'device'      => ResourceName::build('devices', $hostId),
 			'format'      => $format,
 			'contentType' => $format === 'svg' ? 'image/svg+xml' : 'image/png',
 			'width'       => is_numeric($row['width'] ?? null) ? (int) $row['width'] : 500,
 			'height'      => is_numeric($row['height'] ?? null) ? (int) $row['height'] : 120,
-			'renderUrl'   => sprintf('graph_image.php?local_graph_id=%d&graph_nolegend=false', $intId),
-		]);
+			'renderUrl'   => rtrim($config['url_path'] ?? '', '/') . '/plugins/rest/api_view.php?' . http_build_query([
+				'action' => 'render', 'local_graph_id' => $intId, 'image_format' => $format,
+			]),
+		];
+		if ($includeImage) {
+			$metadata['imageData'] = base64_encode(GraphRenderer::render($intId, $format, $ctx->principal->userId));
+		}
+
+		return Response::ok($metadata);
 	}
 
 	/**
@@ -226,20 +240,15 @@ final class GraphsResource implements ResourceHandlerInterface {
 	private function enforceGraphAccess(ResourceContext $ctx, int $graphId, ?int $deviceId): void {
 		$decision = $ctx->principal->checkAccess(Principal::SCOPE_READ, 'graphs.php');
 
-		if (!$ctx->principal->isAdmin) {
-			$graphAcl = AccessResult::allowedIf(
-				$ctx->repository->isGraphAllowedForUser($ctx->principal->userId, $graphId),
-				sprintf('User does not have object access to graph "%d".', $graphId)
-			);
-			$decision = $decision->andIf($graphAcl);
-
-			if ($deviceId !== null) {
-				$deviceAcl = AccessResult::allowedIf(
-					$ctx->repository->isDeviceAllowedForUser($ctx->principal->userId, $deviceId),
-					sprintf('User does not have object access to device "%d".', $deviceId)
-				);
-				$decision = $decision->andIf($deviceAcl);
-			}
+		$decision = $decision->andIf(AccessResult::allowedIf(
+			$ctx->repository->isGraphAllowedForUser($ctx->principal->userId, $graphId),
+			sprintf('User does not have object access to graph "%d".', $graphId)
+		));
+		if ($deviceId !== null && !$ctx->principal->isAdmin) {
+			$decision = $decision->andIf(AccessResult::allowedIf(
+				$ctx->repository->isDeviceAllowedForUser($ctx->principal->userId, $deviceId),
+				sprintf('User does not have object access to device "%d".', $deviceId)
+			));
 		}
 
 		$ctx->enforce($decision);

@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -363,7 +363,12 @@ final class Request {
 		$path = parse_url($uri, PHP_URL_PATH);
 		$path = is_string($path) ? $path : '/';
 
-		foreach (['/plugins/api/api.php', '/plugins/api', '/api'] as $prefix) {
+		$script = $server['SCRIPT_NAME'] ?? '';
+		if (is_string($script) && preg_match('~^(.*)/plugins/(?:rest|api)/api\.php$~D', $script, $mount) && str_starts_with($path, $mount[1] . '/')) {
+			$path = substr($path, strlen($mount[1]));
+		}
+
+		foreach (['/plugins/rest/api.php', '/plugins/rest', '/plugins/api/api.php', '/plugins/api', '/api'] as $prefix) {
 			if (str_starts_with($path, $prefix . '/')) {
 				return substr($path, strlen($prefix));
 			}

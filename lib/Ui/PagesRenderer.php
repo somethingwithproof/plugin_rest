@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -45,27 +45,27 @@ final class PagesRenderer {
 		array $faults,
 		int $pathCount,
 	): string {
-		$html = '<p><strong>' . self::esc(__('Status:', 'api')) . '</strong> '
-			. self::esc($settings->enabled ? __('Enabled', 'api') : __('Disabled', 'api'))
-			. ' | <strong>' . self::esc(__('OpenAPI 3.1 Paths:', 'api')) . '</strong> ' . $pathCount
-			. ' | <strong>' . self::esc(__('Rate Limit:', 'api')) . '</strong> ' . $settings->rateLimitPerMin . ' req/min'
-			. ' | <strong>' . self::esc(__('Require TLS:', 'api')) . '</strong> ' . self::esc($settings->requireTls ? __('Yes', 'api') : __('No', 'api'))
+		$html = '<p><strong>' . self::esc(__('Status:', 'rest')) . '</strong> '
+			. self::esc($settings->enabled ? __('Enabled', 'rest') : __('Disabled', 'rest'))
+			. ' | <strong>' . self::esc(__('OpenAPI 3.1 Paths:', 'rest')) . '</strong> ' . $pathCount
+			. ' | <strong>' . self::esc(__('Rate Limit:', 'rest')) . '</strong> ' . $settings->rateLimitPerMin . ' req/min'
+			. ' | <strong>' . self::esc(__('Require TLS:', 'rest')) . '</strong> ' . self::esc($settings->requireTls ? __('Yes', 'rest') : __('No', 'rest'))
 			. '</p>';
 
-		$html .= '<p><strong>' . self::esc(__('Active Tokens:', 'api')) . '</strong> ' . ($stats['active_tokens'] ?? 0)
-			. ' | <strong>' . self::esc(__('Pending Operations:', 'api')) . '</strong> ' . ($stats['pending_operations'] ?? 0)
-			. ' | <strong>' . self::esc(__('OpenAPI Endpoint:', 'api')) . '</strong> <code>/plugins/api/api.php/v1/openapi.json</code></p>';
+		$html .= '<p><strong>' . self::esc(__('Active Tokens:', 'rest')) . '</strong> ' . ($stats['active_tokens'] ?? 0)
+			. ' | <strong>' . self::esc(__('Pending Operations:', 'rest')) . '</strong> ' . ($stats['pending_operations'] ?? 0)
+			. ' | <strong>' . self::esc(__('OpenAPI Endpoint:', 'rest')) . '</strong> <code>/plugins/rest/api.php/v1/openapi.json</code></p>';
 
-		$html .= '<h3>' . self::esc(__('Registered Plugin API Extensions', 'api')) . '</h3>';
+		$html .= '<h3>' . self::esc(__('Registered Plugin API Extensions', 'rest')) . '</h3>';
 
 		if ($extensions === []) {
-			$html .= '<p>' . self::esc(__('No sibling plugin API collections are currently registered.', 'api')) . '</p>';
+			$html .= '<p>' . self::esc(__('No sibling plugin API collections are currently registered.', 'rest')) . '</p>';
 		} else {
 			$html .= '<table class="cactiTable"><thead><tr><th>'
-				. self::esc(__('Collection', 'api')) . '</th><th>'
-				. self::esc(__('Plugin', 'api')) . '</th><th>'
-				. self::esc(__('Read Realm', 'api')) . '</th><th>'
-				. self::esc(__('Handlers', 'api')) . '</th></tr></thead><tbody>';
+				. self::esc(__('Collection', 'rest')) . '</th><th>'
+				. self::esc(__('Plugin', 'rest')) . '</th><th>'
+				. self::esc(__('Read Realm', 'rest')) . '</th><th>'
+				. self::esc(__('Handlers', 'rest')) . '</th></tr></thead><tbody>';
 
 			foreach ($extensions as $ext) {
 				$html .= '<tr><td><code>/v1/' . self::esc($ext->collection) . '</code></td><td>'
@@ -78,7 +78,7 @@ final class PagesRenderer {
 		}
 
 		if ($faults !== []) {
-			$html .= '<h3>' . self::esc(__('Isolated Extension Faults', 'api')) . '</h3><ul>';
+			$html .= '<h3>' . self::esc(__('Isolated Extension Faults', 'rest')) . '</h3><ul>';
 
 			foreach ($faults as $fault) {
 				$html .= '<li><code>' . self::esc($fault['plugin']) . '</code>: ' . self::esc($fault['reason']) . '</li>';
@@ -109,21 +109,21 @@ final class PagesRenderer {
 
 		if ($newPlainToken !== null && $newPlainToken !== '') {
 			$html .= '<div class="deviceUp" style="padding:10px;margin-bottom:12px;">'
-				. '<strong>' . self::esc(__('New Application Password (shown once):', 'api')) . '</strong> '
+				. '<strong>' . self::esc(__('New Application Password (shown once):', 'rest')) . '</strong> '
 				. '<code>' . self::esc($newPlainToken) . '</code></div>';
 		}
 
 		if ($tokens === []) {
-			return $html . '<p>' . self::esc(__('No Application Passwords have been issued.', 'api')) . '</p>';
+			return $html . '<p>' . self::esc(__('No Application Passwords have been issued.', 'rest')) . '</p>';
 		}
 
 		$html .= '<table class="cactiTable"><thead><tr><th>'
-			. self::esc(__('Label', 'api')) . '</th><th>'
-			. self::esc(__('Prefix', 'api')) . '</th><th>'
-			. self::esc(__('Scopes', 'api')) . '</th><th>'
-			. self::esc(__('Expires', 'api')) . '</th><th>'
-			. self::esc(__('Status', 'api')) . '</th><th>'
-			. self::esc(__('Action', 'api')) . '</th></tr></thead><tbody>';
+			. self::esc(__('Label', 'rest')) . '</th><th>'
+			. self::esc(__('Prefix', 'rest')) . '</th><th>'
+			. self::esc(__('Scopes', 'rest')) . '</th><th>'
+			. self::esc(__('Expires', 'rest')) . '</th><th>'
+			. self::esc(__('Status', 'rest')) . '</th><th>'
+			. self::esc(__('Action', 'rest')) . '</th></tr></thead><tbody>';
 
 		foreach ($tokens as $tok) {
 			$id      = is_scalar($tok['id'] ?? null) ? (string) $tok['id'] : '';
@@ -132,17 +132,17 @@ final class PagesRenderer {
 			$scopes  = is_array($tok['scopes'] ?? null)
 				? implode(', ', array_map(static fn (mixed $s): string => is_scalar($s) ? (string) $s : '', $tok['scopes']))
 				: '';
-			$expires = is_string($tok['expireTime'] ?? null) ? $tok['expireTime'] : __('Never', 'api');
+			$expires = is_string($tok['expireTime'] ?? null) ? $tok['expireTime'] : __('Never', 'rest');
 			$revoked = ($tok['revoked'] ?? false) === true;
-			$status  = $revoked ? __('Revoked', 'api') : __('Active', 'api');
+			$status  = $revoked ? __('Revoked', 'rest') : __('Active', 'rest');
 
 			$actionHtml = $revoked
-				? self::esc(__('Revoked', 'api'))
+				? self::esc(__('Revoked', 'rest'))
 				: '<form method="post" action="' . self::esc($formAction) . '" style="display:inline;">'
 					. '<input type="hidden" name="api_csrf_token" value="' . self::esc($csrfToken) . '">'
 					. '<input type="hidden" name="action" value="revoke">'
 					. '<input type="hidden" name="token_id" value="' . self::esc($id) . '">'
-					. '<button type="submit" class="ui-button ui-corner-all ui-widget">' . self::esc(__('Revoke', 'api')) . '</button>'
+					. '<button type="submit" class="ui-button ui-corner-all ui-widget">' . self::esc(__('Revoke', 'rest')) . '</button>'
 					. '</form>';
 
 			$html .= '<tr><td>' . self::esc($label) . '</td><td><code>' . self::esc($prefix) . '</code></td><td>'
@@ -164,15 +164,15 @@ final class PagesRenderer {
 	 */
 	public static function renderOperationsTable(array $operations, string $csrfToken): string {
 		if ($operations === []) {
-			return '<p>' . self::esc(__('No Long-Running Operations recorded.', 'api')) . '</p>';
+			return '<p>' . self::esc(__('No Long-Running Operations recorded.', 'rest')) . '</p>';
 		}
 
 		$html = '<table class="cactiTable"><thead><tr><th>'
-			. self::esc(__('Operation', 'api')) . '</th><th>'
-			. self::esc(__('Target', 'api')) . '</th><th>'
-			. self::esc(__('Done', 'api')) . '</th><th>'
-			. self::esc(__('Created', 'api')) . '</th><th>'
-			. self::esc(__('Action', 'api')) . '</th></tr></thead><tbody>';
+			. self::esc(__('Operation', 'rest')) . '</th><th>'
+			. self::esc(__('Target', 'rest')) . '</th><th>'
+			. self::esc(__('Done', 'rest')) . '</th><th>'
+			. self::esc(__('Created', 'rest')) . '</th><th>'
+			. self::esc(__('Action', 'rest')) . '</th></tr></thead><tbody>';
 
 		foreach ($operations as $op) {
 			$id      = is_scalar($op['id'] ?? null) ? (string) $op['id'] : '';
@@ -182,16 +182,16 @@ final class PagesRenderer {
 			$created = is_scalar($op['createTime'] ?? null) ? (string) $op['createTime'] : '';
 
 			$btn = $done
-				? self::esc(__('Completed', 'api'))
+				? self::esc(__('Completed', 'rest'))
 				: '<form method="post" action="api_admin.php" style="display:inline;">'
 					. '<input type="hidden" name="api_csrf_token" value="' . self::esc($csrfToken) . '">'
 					. '<input type="hidden" name="action" value="cancel_operation">'
 					. '<input type="hidden" name="operation_id" value="' . self::esc($id) . '">'
-					. '<button type="submit" class="ui-button ui-corner-all ui-widget">' . self::esc(__('Cancel', 'api')) . '</button>'
+					. '<button type="submit" class="ui-button ui-corner-all ui-widget">' . self::esc(__('Cancel', 'rest')) . '</button>'
 					. '</form>';
 
 			$html .= '<tr><td><code>' . self::esc($id) . '</code></td><td>' . self::esc($target) . '</td><td>'
-				. self::esc($done ? __('Yes', 'api') : __('No', 'api')) . '</td><td>'
+				. self::esc($done ? __('Yes', 'rest') : __('No', 'rest')) . '</td><td>'
 				. self::esc($created) . '</td><td>' . $btn . '</td></tr>';
 		}
 

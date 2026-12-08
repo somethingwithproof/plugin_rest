@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -212,7 +212,7 @@ final class PhpDocCoverageTest extends TestCase {
 	}
 
 	/**
-	 * Verify plugin_api has zero hard PHP imports of sibling plugins.
+	 * Verify plugin_rest has zero hard PHP imports of sibling plugins.
 	 *
 	 * @return void
 	 */

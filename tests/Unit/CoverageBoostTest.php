@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -89,8 +89,8 @@ final class CoverageBoostTest extends TestCase {
 			function get_current_page() { return $GLOBALS["__current_page"]; }
 		');
 
-		plugin_api_install();
-		$this->assertTrue(plugin_api_check_config());
+		plugin_rest_install();
+		$this->assertTrue(plugin_rest_check_config());
 		$this->assertContains('hook:config_arrays', $GLOBALS['__setup_calls']);
 		$this->assertContains('realm:api_admin.php', $GLOBALS['__setup_calls']);
 
@@ -127,18 +127,18 @@ final class CoverageBoostTest extends TestCase {
 		$this->assertIsArray($casc);
 		$this->assertArrayHasKey('api', $casc);
 
-		$checks = api_doctor_register_checks(['mode' => 'run', 'plugin' => 'api']);
+		$checks = api_doctor_register_checks(['mode' => 'run', 'plugin' => 'rest']);
 		$this->assertIsArray($checks);
 		$this->assertArrayNotHasKey('mode', $checks);
 		$this->assertCount(4, $checks);
 		$this->assertSame('api.token_hygiene', $checks[0]['id']);
 
-		$debugInfo = api_doctor_register_debug_info(['plugin' => 'api']);
+		$debugInfo = api_doctor_register_debug_info(['plugin' => 'rest']);
 		$this->assertIsArray($debugInfo);
 		$this->assertArrayNotHasKey('plugin', $debugInfo);
 		$this->assertCount(1, $debugInfo);
 		$this->assertSame('api.overview', $debugInfo[0]['id']);
-		$this->assertSame('api', $debugInfo[0]['plugin']);
+		$this->assertSame('rest', $debugInfo[0]['plugin']);
 		$this->assertTrue($debugInfo[0]['fields']['redacted']['value'] ?? false);
 
 		$captured = [];
@@ -160,12 +160,12 @@ final class CoverageBoostTest extends TestCase {
 			}
 		};
 		api_abilities_register($abReg);
-		$this->assertCount(3, $captured);
+		$this->assertCount(23, $captured);
 
 		$GLOBALS['__api_options']['api_uninstall_keep_tables'] = 'on';
-		plugin_api_uninstall();
+		plugin_rest_uninstall();
 		$GLOBALS['__api_options']['api_uninstall_keep_tables'] = '';
-		plugin_api_uninstall();
+		plugin_rest_uninstall();
 	}
 
 	/**
@@ -343,7 +343,7 @@ final class CoverageBoostTest extends TestCase {
 
 		$_SERVER = [
 			'REQUEST_METHOD'        => 'GET',
-			'REQUEST_URI'           => '/plugins/api/v1/devices?page_size=10',
+			'REQUEST_URI'           => '/plugins/rest/v1/devices?page_size=10',
 			'HTTP_AUTHORIZATION'    => 'Bearer test',
 			'HTTP_X_FORWARDED_PROTO' => 'https',
 			'CONTENT_TYPE'          => 'application/json',

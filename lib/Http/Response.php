@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -159,7 +159,7 @@ final class Response {
 		$corsHeaders = [
 			'Access-Control-Allow-Origin'   => $matchedOrigin,
 			'Access-Control-Allow-Methods'  => 'GET, POST, PATCH, DELETE, OPTIONS',
-			'Access-Control-Allow-Headers'  => 'Authorization, Content-Type, If-Match, Idempotency-Key, Accept, X-CSRF-Token',
+			'Access-Control-Allow-Headers'  => 'Authorization, Content-Type, If-Match, Idempotency-Key, Accept, X-CSRF-Token, X-Cacti-CSRF-Token',
 			'Access-Control-Expose-Headers' => 'ETag, Retry-After, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Reset',
 			'Vary'                          => 'Origin',
 		];

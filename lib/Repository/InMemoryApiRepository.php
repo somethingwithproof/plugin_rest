@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -256,13 +256,13 @@ final class InMemoryApiRepository implements ApiRepositoryInterface {
 		];
 
 		$repo->plugins = [
-			'api' => [
+			'rest' => [
 				'id'        => 1,
-				'directory' => 'api',
+				'directory' => 'rest',
 				'name'      => 'REST API',
 				'status'    => 1,
 				'author'    => 'Thomas Vincent (somethingwithproof)',
-				'webpage'   => 'https://github.com/somethingwithproof/plugin_api',
+				'webpage'   => 'https://github.com/somethingwithproof/plugin_rest',
 				'version'   => '0.1.0',
 			],
 		];
@@ -660,6 +660,26 @@ final class InMemoryApiRepository implements ApiRepositoryInterface {
 		}
 
 		return $rec;
+	}
+
+	/** {@inheritdoc} */
+	public function reserveIdempotencyKey(string $key, int $userId, string $method, string $path, string $hash, int $now, int $expires): bool {
+		if ($this->getIdempotencyRecord($key, $now) !== null) {
+			return false;
+		}
+		$this->saveIdempotencyRecord($key, $userId, $method, $path, $hash, 0, '{}', $now, $expires);
+		return true;
+	}
+
+	/** {@inheritdoc} */
+	public function finishIdempotencyRecord(string $key, string $hash, int $startedAt, int $status, string $json): void {
+		$row = $this->idempotency[$key] ?? null;
+		if ($row === null || $row['request_hash'] !== $hash || $row['created_at'] !== $startedAt || $row['status_code'] !== 0) {
+			throw \Somethingwithproof\Api\Aip\ApiException::unavailable('The original request ID reservation has changed.');
+		}
+		$row['response_json'] = $json;
+		$row['status_code'] = $status;
+		$this->idempotency[$key] = $row;
 	}
 
 	/**

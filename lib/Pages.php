@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -22,7 +22,7 @@ declare(strict_types=1);
 namespace Somethingwithproof\Api;
 
 /**
- * 3-tier RBAC realms, Console menu items, and navigation breadcrumbs for plugin_api.
+ * 3-tier RBAC realms, Console menu items, and navigation breadcrumbs for plugin_rest.
  */
 final class Pages {
 	/**
@@ -47,9 +47,9 @@ final class Pages {
 	 */
 	public static function realms(): array {
 		return [
-			['name' => __('API View', 'api'), 'files' => [self::VIEW], 'default' => false],
-			['name' => __('API Tokens (Operator)', 'api'), 'files' => [self::OPERATOR], 'default' => false],
-			['name' => __('API Admin', 'api'), 'files' => [self::ADMIN], 'default' => true],
+			['name' => __('API View', 'rest'), 'files' => [self::VIEW], 'default' => false],
+			['name' => __('API Tokens (Operator)', 'rest'), 'files' => [self::OPERATOR], 'default' => false],
+			['name' => __('API Admin', 'rest'), 'files' => [self::ADMIN], 'default' => true],
 		];
 	}
 
@@ -69,9 +69,9 @@ final class Pages {
 	 */
 	public static function menu(): array {
 		return [
-			self::VIEW     => __('API Explorer & Status', 'api'),
-			self::OPERATOR => __('API Application Passwords', 'api'),
-			self::ADMIN    => __('API Operations & Admin', 'api'),
+			self::VIEW     => __('API Explorer & Status', 'rest'),
+			self::OPERATOR => __('API Application Passwords', 'rest'),
+			self::ADMIN    => __('API Operations & Admin', 'rest'),
 		];
 	}
 

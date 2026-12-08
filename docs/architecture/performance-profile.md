@@ -5,7 +5,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 
 # Performance Profile and Algorithmic Audit
 
-This document records the algorithmic complexity audit, denial-of-service bound verification, and measured PHP runtime benchmarks for `plugin_api` before and after targeted optimizations.
+This document records the algorithmic complexity audit, denial-of-service bound verification, and measured PHP runtime benchmarks for `plugin_rest` before and after targeted optimizations.
 
 ## Measurement Environment
 

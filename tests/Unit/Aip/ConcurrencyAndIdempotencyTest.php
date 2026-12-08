@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -41,6 +41,28 @@ use Somethingwithproof\Api\Settings;
  * and Fielding (2000).
  */
 final class ConcurrencyAndIdempotencyTest extends TestCase {
+	/** A reservation serializes simultaneous requests and remains visible after an interrupted write. */
+	public function testOverlappingAndInterruptedRequestsShareOneReservation(): void {
+		$repository = InMemoryApiRepository::withDefaultFixtures();
+		$store = new IdempotencyStore($repository, 30);
+		$id = 'e27f51d4-17d9-425b-8840-1ef80db9cdac';
+		$hash = str_repeat('b', 64);
+		$store->reserve($id, 1, 'POST', '/v1/sites', $hash, 100);
+		foreach (['reserve', 'lookup'] as $attempt) {
+			try {
+				$store->$attempt($id, 1, 'POST', '/v1/sites', $hash, 101);
+				$this->fail('An unfinished request must retain its claim.');
+			} catch (ApiException $error) {
+				$this->assertSame(409, $error->errorStatus->httpCode);
+			}
+		}
+		$store->record($id, 1, 'POST', '/v1/sites', $hash, 201, ['id' => 7], 100, reserved: true);
+		$this->assertSame(['id' => 7], $store->lookup($id, 1, 'POST', '/v1/sites', $hash, 102)['body']);
+		$store->reserve($id, 1, 'POST', '/v1/sites', $hash, 131);
+		$this->expectException(ApiException::class);
+		$store->record($id, 1, 'POST', '/v1/sites', $hash, 201, ['id' => 8], 100, reserved: true);
+	}
+
 	/**
 	 * Verify AIP-154 ETags are deterministic across key reorderings and prevent lost updates (Fielding 2000).
 	 *

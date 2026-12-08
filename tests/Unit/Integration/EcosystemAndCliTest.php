@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -142,14 +142,14 @@ final class EcosystemAndCliTest extends TestCase {
 				return $registry;
 			},
 			static fn (): int => $now,
-			['mode' => 'list', 'plugin' => 'api']
+			['mode' => 'list', 'plugin' => 'rest']
 		);
 		$this->assertSame(0, $factoryCalls);
 		$this->assertCount(4, $listChecks);
 
 		foreach ($listChecks as $check) {
 			$this->assertStringStartsWith('api.', $check['id']);
-			$this->assertSame('api', $check['plugin']);
+			$this->assertSame('rest', $check['plugin']);
 			$this->assertSame('API', $check['category']);
 			$this->assertSame('info', $check['status']);
 			$this->assertNotSame('', $check['title']);
@@ -164,7 +164,7 @@ final class EcosystemAndCliTest extends TestCase {
 			static fn (): Settings => new Settings(requireTls: false),
 			static fn (): ResourceRegistry => $registry,
 			static fn (): int => $now,
-			['mode' => 'run', 'plugin' => 'api']
+			['mode' => 'run', 'plugin' => 'rest']
 		);
 		$this->assertCount(4, $checks);
 
@@ -172,7 +172,7 @@ final class EcosystemAndCliTest extends TestCase {
 
 		foreach ($checks as $check) {
 			$this->assertStringStartsWith('api.', $check['id']);
-			$this->assertSame('api', $check['plugin']);
+			$this->assertSame('rest', $check['plugin']);
 			$this->assertContains($check['status'], ['ok', 'warn', 'fail', 'info']);
 			$this->assertNotSame('', $check['title']);
 			$this->assertNotSame('', $check['message']);
@@ -209,7 +209,7 @@ final class EcosystemAndCliTest extends TestCase {
 	}
 
 	/**
-	 * Verify McpAbilities registers api-get-status, api-list-operations, and api-get-openapi cleanly.
+	 * Verify McpAbilities registers rest-get-status, rest-list-operations, and rest-get-openapi cleanly.
 	 *
 	 * @return void
 	 */
@@ -245,11 +245,29 @@ final class EcosystemAndCliTest extends TestCase {
 			static fn (): InMemoryApiRepository => $repo,
 			static fn (): Settings => new Settings(),
 			static fn (): ResourceRegistry => $registry,
-			static fn (int $uid): bool => $uid === 1,
-			'0.1.0'
+			static fn (int $uid): bool => in_array($uid, [1, 2], true),
+			'0.1.0',
+			static fn (): string => str_repeat('t', 32)
 		);
 
-		$this->assertSame(['api-get-status', 'api-list-operations', 'api-get-openapi'], array_keys($registered));
+		$this->assertCount(23, $registered);
+		foreach (['devices' => 'device', 'sites' => 'site', 'pollers' => 'poller', 'graphs' => 'graph', 'data-sources' => 'data-source', 'trees' => 'tree', 'plugins' => 'plugin'] as $plural => $singular) {
+			$listed = ($registered['rest-list-' . $plural]['execute'])(1, new \stdClass());
+			$rows = $listed[$plural === 'data-sources' ? 'dataSources' : $plural];
+			$this->assertNotEmpty($rows);
+			$row = ($registered['rest-get-' . $singular]['execute'])(1, (object) ['id' => (string) $rows[0]['id']]);
+			$this->assertSame($rows[0], $row);
+		}
+		$this->assertFalse(($registered['rest-list-sites']['permission'])(2));
+		$this->assertFalse(($registered['rest-list-devices']['permission'])(3));
+		$repo->deniedGraphs[2] = [10];
+		$this->assertSame([], ($registered['rest-list-graphs']['execute'])(2, (object) ['device' => 1])['graphs']);
+		$this->assertSame('devices/1/graphs/10', ($registered['rest-get-graph']['execute'])(1, (object) ['device' => 1, 'id' => '10'])['name']);
+		$repo->createSite(['name' => 'Second']);
+		$first = ($registered['rest-list-sites']['execute'])(1, (object) ['page_size' => 1, 'read_mask' => 'id']);
+		$second = ($registered['rest-list-sites']['execute'])(1, (object) ['page_size' => 1, 'page_token' => $first['nextPageToken'], 'read_mask' => 'id']);
+		$this->assertSame([['id' => 1]], $first['sites']);
+		$this->assertSame([['id' => 2]], $second['sites']);
 
 		// Recursively verify every object schema is closed and every array schema declares items + maxItems.
 		foreach ($registered as $abilityId => $spec) {
@@ -260,20 +278,20 @@ final class EcosystemAndCliTest extends TestCase {
 			}
 		}
 
-		$this->assertSame(256, $registered['api-get-status']['output_schema']['properties']['extensionCollections']['maxItems']);
+		$this->assertSame(256, $registered['rest-get-status']['output_schema']['properties']['extensionCollections']['maxItems']);
 
-		$status = ($registered['api-get-status']['execute'])(1, new \stdClass());
+		$status = ($registered['rest-get-status']['execute'])(1, new \stdClass());
 		$this->assertTrue($status['enabled']);
 		$this->assertSame(1, $status['pendingOperations']);
 
-		$ops = ($registered['api-list-operations']['execute'])(1, new \stdClass());
+		$ops = ($registered['rest-list-operations']['execute'])(1, new \stdClass());
 		$this->assertSame(2, $ops['totalSize']);
 		$this->assertCount(2, $ops['operations']);
-		$this->assertSame('device.poll', $ops['operations'][0]['metadata']['operationType']);
-		$this->assertArrayHasKey('error', $ops['operations'][1]);
-		$this->assertSame('CANCELLED', $ops['operations'][1]['error']['status']);
+		$this->assertSame('device.poll', json_decode($ops['operations'][0]['metadataJson'], true)['operationType']);
+		$this->assertArrayHasKey('errorJson', $ops['operations'][1]);
+		$this->assertSame('CANCELLED', json_decode($ops['operations'][1]['errorJson'], true)['status']);
 
-		$openapi = ($registered['api-get-openapi']['execute'])(1, new \stdClass());
+		$openapi = ($registered['rest-get-openapi']['execute'])(1, new \stdClass());
 		$this->assertSame('3.1.0', $openapi['openapi']);
 		$this->assertGreaterThan(15, $openapi['pathCount']);
 	}
@@ -420,14 +438,21 @@ final class EcosystemAndCliTest extends TestCase {
 
 		$this->assertCount(4, Schema::tables());
 		$this->assertTrue(api_php_supported());
-		$this->assertSame('api', plugin_api_version()['name']);
+		$this->assertSame('rest', plugin_rest_version()['name']);
 
 		Log::info('unit info');
 		Log::warning('unit warn');
 		Log::error('unit err');
 		$this->assertNotEmpty($GLOBALS['__api_log']);
 
+		$this->assertSame('/v1/devices/1', Request::extractApiPath(['REQUEST_URI' => '/plugins/rest/api.php/v1/devices/1?foo=bar']));
 		$this->assertSame('/v1/devices/1', Request::extractApiPath(['REQUEST_URI' => '/plugins/api/api.php/v1/devices/1?foo=bar']));
+		foreach (['/cacti/plugins/api/api.php', '/cacti/plugins/rest/api.php', '/cacti/api'] as $prefix) {
+			$this->assertSame('/v1/devices/1', Request::extractApiPath([
+				'SCRIPT_NAME' => '/cacti/plugins/rest/api.php',
+				'REQUEST_URI' => $prefix . '/v1/devices/1?foo=bar',
+			]));
+		}
 		$this->assertSame('/v1/sites', Request::extractApiPath(['REQUEST_URI' => '/api/v1/sites']));
 		$this->assertSame('/v1/trees', Request::extractApiPath(['PATH_INFO' => '/v1/trees']));
 	}

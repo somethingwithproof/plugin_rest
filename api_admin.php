@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -19,7 +19,7 @@
 
 chdir('../../');
 include('./include/auth.php');
-include_once('./plugins/api/setup.php');
+include_once(__DIR__ . '/setup.php');
 
 if (!api_page_start()) {
 	exit;
@@ -36,7 +36,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 	$submitted_csrf = isset_request_var('api_csrf_token') ? (string) get_nfilter_request_var('api_csrf_token') : '';
 
 	if (!hash_equals($api_csrf, $submitted_csrf)) {
-		$api_error = __('Invalid CSRF token. Reload the page and retry.', 'api');
+		$api_error = __('Invalid CSRF token. Reload the page and retry.', 'rest');
 	} else {
 		$action = isset_request_var('action') ? (string) get_nfilter_request_var('action') : '';
 
@@ -61,16 +61,16 @@ $all_tokens = array_map(static function (array $r) use ($api_tokens_svc): array 
 $all_ops = $api_ops_mgr->list($api_user_id, true);
 
 top_header();
-html_start_box(__('API Operations & Token Administration', 'api'), '100%', false, 3, 'center', '');
+html_start_box(__('API Operations & Token Administration', 'rest'), '100%', false, 3, 'center', '');
 print '<tr><td>';
 
 if ($api_error !== null) {
 	print '<div class="deviceDown" style="padding:8px;margin-bottom:10px;">' . html_escape($api_error) . '</div>';
 }
 
-print '<h3>' . html_escape(__('All Application Passwords', 'api')) . '</h3>';
+print '<h3>' . html_escape(__('All Application Passwords', 'rest')) . '</h3>';
 print \Somethingwithproof\Api\Ui\PagesRenderer::renderTokensTable($all_tokens, null, $api_csrf, 'api_admin.php');
-print '<h3>' . html_escape(__('Long-Running Operations (AIP-151)', 'api')) . '</h3>';
+print '<h3>' . html_escape(__('Long-Running Operations (AIP-151)', 'rest')) . '</h3>';
 print \Somethingwithproof\Api\Ui\PagesRenderer::renderOperationsTable($all_ops, $api_csrf);
 print '</td></tr>';
 html_end_box();

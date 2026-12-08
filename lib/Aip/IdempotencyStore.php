@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -131,6 +131,16 @@ final class IdempotencyStore {
 		return hash('sha256', $encoded);
 	}
 
+	/** Claim the user-scoped key before performing any side effects. */
+	public function reserve(string $id, int $userId, string $method, string $path, string $hash, int $now): void {
+		if (strlen($path) > 255) {
+			throw ApiException::invalidArgument('The resource path exceeds the 255-byte limit for idempotent writes.');
+		}
+		if (!$this->repository->reserveIdempotencyKey(self::scopedKey($userId, $id), $userId, $method, $path, $hash, $now, $now + $this->ttlSeconds)) {
+			throw ApiException::aborted('Another request has reserved this request ID. Retry with the same key.');
+		}
+	}
+
 	/**
 	 * Look up a prior response for a request_id and verify fingerprint equality.
 	 *
@@ -160,6 +170,10 @@ final class IdempotencyStore {
 				sprintf('request_id "%s" was already used with different request parameters or payload.', $requestId),
 				[ErrorStatus::badRequestDetail([['field' => 'request_id', 'description' => 'Idempotency key reused with conflicting payload.']])]
 			);
+		}
+
+		if ($existing['status_code'] === 0) {
+			throw ApiException::aborted('The request has no confirmed result yet. Check its state before submitting a new request.');
 		}
 
 		try {
@@ -207,6 +221,7 @@ final class IdempotencyStore {
 		array $responseBody,
 		int $now,
 		?int $ownerId = null,
+		bool $reserved = false,
 	): void {
 		$scopedKey = self::scopedKey($userId, $requestId);
 
@@ -215,6 +230,11 @@ final class IdempotencyStore {
 		}
 
 		$json = json_encode($responseBody, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES, self::MAX_JSON_DEPTH);
+
+		if ($reserved) {
+			$this->repository->finishIdempotencyRecord($scopedKey, $requestHash, $now, $statusCode, $json);
+			return;
+		}
 
 		$this->repository->saveIdempotencyRecord(
 			$scopedKey,
@@ -249,24 +269,10 @@ final class IdempotencyStore {
 		string $requestHash,
 		int $now,
 		?int $ownerId = null,
+		bool $reserved = false,
 	): void {
-		$payload = [self::META_UNSERIALIZABLE => true];
-
-		if ($ownerId !== null) {
-			$payload[self::META_OWNER_ID] = $ownerId;
-		}
-
-		$this->repository->saveIdempotencyRecord(
-			self::scopedKey($userId, $requestId),
-			$userId,
-			strtoupper($method),
-			$path,
-			$requestHash,
-			500,
-			json_encode($payload, JSON_THROW_ON_ERROR),
-			$now,
-			$now + $this->ttlSeconds
-		);
+		$this->record($requestId, $userId, $method, $path, $requestHash, 500,
+			[self::META_UNSERIALIZABLE => true], $now, $ownerId, $reserved);
 	}
 
 	/**

@@ -1,5 +1,5 @@
 {
-  "name": "somethingwithproof/plugin-api",
+  "name": "somethingwithproof/plugin-rest",
   "description": "Google AIP-compliant REST API plugin for Cacti 1.2 with OpenAPI 3.1, Application Passwords, and decoupled plugin hooks",
   "type": "project",
   "license": "GPL-2.0-or-later",

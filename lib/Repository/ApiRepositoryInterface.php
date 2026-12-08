@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -314,6 +314,12 @@ interface ApiRepositoryInterface {
 	 * @return array{request_id: string, user_id: int, method: string, path: string, request_hash: string, status_code: int, response_json: string, created_at: int, expires_at: int}|null
 	 */
 	public function getIdempotencyRecord(string $scopedKey, int $now): ?array;
+
+	/** Reserve a fresh key before executing a mutation. Only the first caller succeeds. */
+	public function reserveIdempotencyKey(string $key, int $userId, string $method, string $path, string $hash, int $now, int $expires): bool;
+
+	/** Publish a result only if this attempt still owns the reservation. */
+	public function finishIdempotencyRecord(string $key, string $hash, int $startedAt, int $status, string $json): void;
 
 	/**
 	 * Persist an idempotency cache record.

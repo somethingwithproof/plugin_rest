@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -150,7 +150,7 @@ final class OperationManager {
 
 		$this->repository->updateOperation($record);
 
-		return $this->toAipArray($record);
+		return $this->get($id, $record['user_id'], true);
 	}
 
 	/**
@@ -181,7 +181,7 @@ final class OperationManager {
 
 		$this->repository->updateOperation($record);
 
-		return $this->toAipArray($record);
+		return $this->get($id, $record['user_id'], true);
 	}
 
 	/**
@@ -212,6 +212,10 @@ final class OperationManager {
 			return $this->toAipArray($record);
 		}
 
+		if (($record['metadata']['state'] ?? null) === 'running' && !$record['done']) {
+			throw ApiException::failedPrecondition('The operation is already running.');
+		}
+
 		if ($record['done']) {
 			throw ApiException::failedPrecondition(sprintf('Operation "%s" has already completed and cannot be cancelled.', $id));
 		}
@@ -226,7 +230,7 @@ final class OperationManager {
 
 		$this->repository->updateOperation($record);
 
-		return $this->toAipArray($record);
+		return $this->get($id, $record['user_id'], true);
 	}
 
 	/**

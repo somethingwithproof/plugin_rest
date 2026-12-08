@@ -1,13 +1,13 @@
 # SOME DESCRIPTIVE TITLE.
 # Copyright (C) YEAR Thomas Vincent
-# This file is distributed under the same license as the api package.
+# This file is distributed under the same license as the rest package.
 # FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
 #
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: api 0.1.0\n"
-"Report-Msgid-Bugs-To: https://github.com/somethingwithproof/plugin_api/issues\n"
+"Project-Id-Version: rest 0.1.0\n"
+"Report-Msgid-Bugs-To: https://github.com/somethingwithproof/plugin_rest/issues\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: Thomas Vincent <thomasvincent@gmail.com>\n"
 "Language-Team: Thomas Vincent <thomasvincent@gmail.com>\n"
@@ -85,7 +85,7 @@ msgid "Enable REST API"
 msgstr ""
 
 #: lib/Settings.php
-msgid "Allow authenticated clients to access /plugins/api/v1 endpoints."
+msgid "Allow authenticated clients to access /plugins/rest/v1 endpoints."
 msgstr ""
 
 #: lib/Settings.php

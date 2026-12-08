@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -37,7 +37,7 @@ final class ExtensionResourceDescriptor {
 	public const COLLECTION_PATTERN = '/^[a-z][A-Za-z0-9]{2,63}$/';
 
 	/**
-	 * Core collection names reserved by plugin_api that sibling plugins may not shadow.
+	 * Core collection names reserved by plugin_rest that sibling plugins may not shadow.
 	 *
 	 * @var list<string>
 	 */
