@@ -284,7 +284,10 @@ final class DevicesResource implements ResourceHandlerInterface {
 				$ctx->principal->userId,
 				'device.' . $method,
 				ResourceName::build('devices', $intId),
-				['deviceId' => $intId, 'action' => $method],
+				[
+					'deviceId' => $intId, 'action' => $method, 'collectorId' => is_numeric($existing['poller_id'] ?? null) ? (int) $existing['poller_id'] : 1,
+					'authMethod' => $ctx->principal->authMethod, 'tokenId' => $ctx->principal->tokenId,
+				],
 				$ctx->now
 			);
 

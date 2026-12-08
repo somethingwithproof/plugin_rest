@@ -150,7 +150,7 @@ final class OperationManager {
 
 		$this->repository->updateOperation($record);
 
-		return $this->toAipArray($record);
+		return $this->get($id, $record['user_id'], true);
 	}
 
 	/**
@@ -181,7 +181,7 @@ final class OperationManager {
 
 		$this->repository->updateOperation($record);
 
-		return $this->toAipArray($record);
+		return $this->get($id, $record['user_id'], true);
 	}
 
 	/**
@@ -212,6 +212,10 @@ final class OperationManager {
 			return $this->toAipArray($record);
 		}
 
+		if (($record['metadata']['state'] ?? null) === 'running' && !$record['done']) {
+			throw ApiException::failedPrecondition('The operation is already running.');
+		}
+
 		if ($record['done']) {
 			throw ApiException::failedPrecondition(sprintf('Operation "%s" has already completed and cannot be cancelled.', $id));
 		}
@@ -226,7 +230,7 @@ final class OperationManager {
 
 		$this->repository->updateOperation($record);
 
-		return $this->toAipArray($record);
+		return $this->get($id, $record['user_id'], true);
 	}
 
 	/**

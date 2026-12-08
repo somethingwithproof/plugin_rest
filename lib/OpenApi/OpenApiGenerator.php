@@ -67,7 +67,7 @@ final class OpenApiGenerator {
 	public static function generate(
 		ResourceRegistry $registry,
 		string $apiVersion = '0.1.0',
-		string $serverUrl = '/plugins/rest',
+		string $serverUrl = '/plugins/rest/api.php',
 	): array {
 		$paths = self::corePaths();
 
@@ -75,6 +75,31 @@ final class OpenApiGenerator {
 		foreach ($registry->all() as $descriptor) {
 			self::appendExtensionPaths($paths, $descriptor);
 		}
+
+		foreach ($paths as $path => &$item) {
+			preg_match_all('/\{([a-zA-Z0-9_]+)\}/', $path, $ids);
+			foreach (['post', 'patch', 'delete'] as $method) {
+				if (isset($item[$method]) && is_array($item[$method])) {
+					$uuid = ['type' => 'string', 'format' => 'uuid'];
+					$parameters = $item[$method]['parameters'] ?? [];
+					$parameters = is_array($parameters) ? $parameters : [];
+					$parameters[] = ['name' => 'Idempotency-Key', 'in' => 'header', 'schema' => $uuid];
+					$parameters[] = ['name' => 'request_id', 'in' => 'query', 'schema' => $uuid];
+					$item[$method]['parameters'] = $parameters;
+				}
+			}
+			$parameters = [];
+			foreach ($ids[1] as $name) {
+				$parameters[] = [
+					'name' => $name, 'in' => 'path', 'required' => true,
+					'schema' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 128],
+				];
+			}
+			if ($parameters !== []) {
+				$item['parameters'] = $parameters;
+			}
+		}
+		unset($item);
 
 		return [
 			'openapi' => '3.1.0',
@@ -151,7 +176,7 @@ final class OpenApiGenerator {
 		$errRef     = self::ERROR_RESPONSE_REF;
 		$listParams = self::LIST_PARAMS;
 
-		return [
+		$paths = [
 			'/v1/openapi.json' => [
 				'get' => [
 					'summary'   => 'Get live OpenAPI 3.1 specification',
@@ -252,6 +277,101 @@ final class OpenApiGenerator {
 				'post' => ['summary' => 'Revoke Application Password token', 'responses' => ['200' => ['description' => 'Revoked token'], 'default' => $errRef]],
 			],
 		];
+		$string = ['type' => 'string'];
+		$integer = ['type' => 'integer'];
+		$siteFields = array_fill_keys(['city', 'state', 'country', 'timezone', 'alternate_id', 'notes'], $string);
+		$siteFields['display_name'] = ['type' => 'string', 'minLength' => 1, 'maxLength' => 100];
+		$deviceFields = [
+			'description' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 150],
+			'hostname' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 100],
+			'location' => $string, 'notes' => $string, 'external_id' => $string,
+			'poller_id' => $integer, 'site_id' => $integer, 'host_template_id' => $integer,
+			'snmp_version' => $integer, 'snmp_port' => $integer, 'disabled' => ['type' => 'boolean'],
+		];
+
+		foreach (['sites' => $siteFields, 'devices' => $deviceFields] as $collection => $fields) {
+			$path = '/v1/' . $collection;
+			$required = $collection === 'sites' ? ['display_name'] : ['description', 'hostname'];
+			$paths[$path]['post']['requestBody'] = self::jsonBody($fields, $required);
+			$item = $path . '/{' . ($collection === 'sites' ? 'site' : 'device') . '}';
+			$fields['etag'] = $string;
+			$paths[$item]['patch']['requestBody'] = self::updateBody($fields);
+			$paths[$item]['patch']['parameters'][] = self::maskParameter();
+			foreach (['patch', 'delete'] as $method) {
+				$paths[$item][$method]['parameters'][] = ['name' => 'If-Match', 'in' => 'header', 'schema' => $string];
+			}
+		}
+
+		$paths['/v1/tokens']['post']['requestBody'] = self::jsonBody([
+			'display_name' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 128],
+			'scopes' => ['type' => 'array', 'items' => ['type' => 'string', 'enum' => ['read', 'write', 'admin']]],
+			'cidr_allowlist' => ['type' => 'array', 'items' => $string],
+			'ttl_days' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 3650],
+			'user_id' => ['type' => 'integer', 'description' => 'Defaults to the caller. Setting another owner requires API Admin.'],
+		], ['display_name']);
+
+		foreach (['/v1/graphs/{graph}:render', '/v1/devices/{device}/graphs/{graph}:render'] as $render) {
+			$paths[$render]['post']['summary'] = 'Render a graph as PNG or SVG';
+			$paths[$render]['post']['requestBody'] = self::jsonBody([
+				'format' => ['type' => 'string', 'enum' => ['png', 'svg'], 'default' => 'png'],
+				'includeImage' => ['type' => 'boolean', 'default' => false],
+			], [], false);
+			$paths[$render]['post']['responses']['200']['content']['application/json']['schema'] = [
+				'type' => 'object',
+				'properties' => [
+					'graph' => $string, 'format' => $string, 'contentType' => $string, 'renderUrl' => $string,
+					'imageData' => ['type' => 'string', 'contentEncoding' => 'base64', 'description' => 'Present when includeImage is true.'],
+				],
+			];
+		}
+		$operation = ['schema' => ['$ref' => '#/components/schemas/Operation']];
+		foreach (['poll', 'reindex'] as $action) {
+			$paths['/v1/devices/{device}:' . $action]['post']['responses']['202']['content']['application/json'] = $operation;
+		}
+		$paths['/v1/operations/{operation}']['get']['responses']['200']['content']['application/json'] = $operation;
+		$paths['/v1/operations/{operation}:cancel']['post']['responses']['200']['content']['application/json'] = $operation;
+		foreach ($paths as $path => &$item) {
+			if (isset($item['get']) && str_ends_with($path, '}')) {
+				$item['get']['parameters'][] = ['name' => 'read_mask', 'in' => 'query', 'schema' => $string];
+			}
+		}
+		unset($item);
+
+		return $paths;
+	}
+
+	/**
+	 * @param array<string, mixed> $fields
+	 * @param list<string> $required
+	 * @return array<string, mixed>
+	 */
+	private static function jsonBody(array $fields, array $required = [], bool $bodyRequired = true): array {
+		$schema = ['type' => 'object'];
+		if ($fields !== []) {
+			$schema['properties'] = $fields;
+		}
+		if ($required !== []) {
+			$schema['required'] = $required;
+		}
+		return ['required' => $bodyRequired, 'content' => ['application/json' => ['schema' => $schema]]];
+	}
+
+	/**
+	 * @param array<string, mixed> $fields
+	 * @return array<string, mixed>
+	 */
+	private static function updateBody(array $fields): array {
+		$fields['update_mask'] = ['oneOf' => [
+			['type' => 'string'],
+			['type' => 'array', 'items' => ['type' => 'string']],
+		]];
+		return self::jsonBody($fields);
+	}
+
+	/** @return array<string, mixed> */
+	private static function maskParameter(): array {
+		return ['name' => 'update_mask', 'in' => 'query', 'schema' => ['type' => 'string'],
+			'description' => 'Comma-separated mutable field names. May also be supplied in the JSON body.'];
 	}
 
 	/**
@@ -271,6 +391,7 @@ final class OpenApiGenerator {
 
 		if (isset($descriptor->handlers['list'])) {
 			$colOps['get'] = [
+				'parameters'  => self::LIST_PARAMS,
 				'summary'     => 'List ' . $collection . ' (' . $descriptor->plugin . ' plugin)',
 				'description' => $descriptor->description,
 				'tags'        => $tags,
@@ -280,6 +401,7 @@ final class OpenApiGenerator {
 
 		if (isset($descriptor->handlers['create'])) {
 			$colOps['post'] = [
+				'requestBody' => self::jsonBody([]),
 				'summary'     => 'Create ' . $singleton . ' (' . $descriptor->plugin . ' plugin)',
 				'description' => $descriptor->description,
 				'tags'        => $tags,
@@ -303,6 +425,8 @@ final class OpenApiGenerator {
 
 		if (isset($descriptor->handlers['update'])) {
 			$itemOps['patch'] = [
+				'requestBody' => self::updateBody(array_fill_keys($descriptor->mutableFields, new \stdClass())),
+				'parameters' => [self::maskParameter()],
 				'summary'   => 'Update ' . $singleton . ' (' . $descriptor->plugin . ' plugin)',
 				'tags'      => $tags,
 				'responses' => ['200' => ['description' => 'Updated resource'], 'default' => $errRef],

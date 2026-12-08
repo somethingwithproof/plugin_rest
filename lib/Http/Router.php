@@ -142,6 +142,38 @@ final class Router {
 	}
 
 	/**
+	 * Read a resource on behalf of a locally authenticated MCP caller.
+	 *
+	 * @param array<string, string> $query AIP list or projection parameters.
+	 * @return array<string, mixed>
+	 */
+	public function readForMcp(int $userId, string $collection, ?string $id, ?int $device, array $query, ?string $renderFormat = null): array {
+		$user = $this->repository->getUserById($userId);
+		if (!$this->settings->enabled || $user === null || !$user['enabled'] || $user['locked']) {
+			throw ApiException::permissionDenied('REST access is unavailable for this account.');
+		}
+
+		$principal = new Principal($userId, $user['username'], 'mcp', null, [Principal::SCOPE_READ], $this->repository->getUserRealms($userId));
+		if (!$principal->hasRealm(Pages::VIEW)) {
+			throw ApiException::permissionDenied('REST View permission is required.');
+		}
+
+		if (preg_match(ResourceName::COLLECTION_PATTERN, $collection) !== 1
+			|| ($id !== null && preg_match(ResourceName::ID_PATTERN, $id) !== 1)
+			|| ($device !== null && ($device < 1 || $collection !== 'graphs'))
+			|| ($renderFormat !== null && ($collection !== 'graphs' || $id === null || !in_array($renderFormat, ['png', 'svg'], true)))) {
+			throw ApiException::invalidArgument('Invalid REST resource selector.');
+		}
+
+		$path = '/v1/' . ($device === null ? '' : 'devices/' . $device . '/') . $collection . ($id === null ? '' : '/' . $id);
+		$request = $renderFormat === null
+			? new Request('GET', $path, $query)
+			: new Request('POST', $path . ':render', [], ['Content-Type' => 'application/json'], json_encode(['format' => $renderFormat, 'includeImage' => true], JSON_THROW_ON_ERROR));
+
+		return $this->dispatchAuthenticated($request, $principal, time())->body ?? [];
+	}
+
+	/**
 	 * Return a lazily instantiated core resource handler for a known collection slug.
 	 *
 	 * @param string $collection Core collection identifier.
@@ -294,7 +326,7 @@ final class Router {
 				throw ApiException::permissionDenied('Token lacks read scope.');
 			}
 
-			return Response::ok(OpenApiGenerator::generate($this->extensionRegistry, $this->apiVersion));
+			return Response::ok(OpenApiGenerator::generate($this->extensionRegistry, $this->apiVersion, '..'));
 		}
 
 		$isMutation      = in_array($request->method, ['POST', 'PATCH', 'DELETE'], true);
@@ -338,6 +370,7 @@ final class Router {
 
 			// Capture the target owner before DELETE/revoke/cancel so replay retains ownership verification.
 			$resourceOwnerId = $this->resolveResourceOwnerId($path, $body, $principal);
+			$this->idempotency->reserve($reqId, $principal->userId, $request->method, $path, $reqHash, $now);
 		}
 
 		$ctx      = new ResourceContext(
@@ -349,7 +382,15 @@ final class Router {
 			$this->pageTokenSecret,
 			$now
 		);
-		$response = $this->routePath($path, $request, $ctx);
+		try {
+			$response = $this->routePath($path, $request, $ctx);
+		} catch (ApiException $error) {
+			if ($reqId !== null && $reqHash !== null && $error->errorStatus->httpCode < 500) {
+				$this->idempotency->record($reqId, $principal->userId, $request->method, $path, $reqHash,
+					$error->errorStatus->httpCode, $error->errorStatus->toEnvelope(), $now, $resourceOwnerId, true);
+			}
+			throw $error;
+		}
 
 		if ($reqId !== null && $reqHash !== null && $response->statusCode >= 200 && $response->statusCode < 300) {
 			// Never persist one-time plaintext bearer credentials at rest in the idempotency table.
@@ -366,7 +407,8 @@ final class Router {
 					$response->statusCode,
 					$cacheBody,
 					$now,
-					$resourceOwnerId
+					$resourceOwnerId,
+					reserved: true
 				);
 			} catch (\JsonException $e) {
 				// Mutation already committed; record a non-re-executable fallback marker so retries never duplicate it.
@@ -377,7 +419,8 @@ final class Router {
 					$path,
 					$reqHash,
 					$now,
-					$resourceOwnerId
+					$resourceOwnerId,
+					reserved: true
 				);
 
 				throw ApiException::internal('Mutation committed, but response could not be serialized for idempotent replay.');
@@ -481,19 +524,14 @@ final class Router {
 				throw ApiException::permissionDenied($decision->reason() !== '' ? $decision->reason() : 'Permission denied.');
 			}
 
-			if (!$principal->isAdmin) {
-				$graphId = ResourceName::parse('graphs/' . ($collection === 'graphs' ? ($segments[1] ?? '') : $segments[3]))->intId();
-
-				if (!$this->repository->isGraphAllowedForUser($principal->userId, $graphId)) {
-					throw ApiException::permissionDenied(sprintf('User does not have object access to graph "%d".', $graphId));
-				}
-
-				if ($collection === 'devices') {
-					$deviceId = ResourceName::parse('devices/' . $segments[1])->intId();
-
-					if (!$this->repository->isDeviceAllowedForUser($principal->userId, $deviceId)) {
-						throw ApiException::permissionDenied(sprintf('User does not have object access to device "%d".', $deviceId));
-					}
+			$graphId = ResourceName::parse('graphs/' . ($collection === 'graphs' ? ($segments[1] ?? '') : $segments[3]))->intId();
+			if (!$this->repository->isGraphAllowedForUser($principal->userId, $graphId)) {
+				throw ApiException::permissionDenied(sprintf('User does not have object access to graph "%d".', $graphId));
+			}
+			if ($collection === 'devices' && !$principal->isAdmin) {
+				$deviceId = ResourceName::parse('devices/' . $segments[1])->intId();
+				if (!$this->repository->isDeviceAllowedForUser($principal->userId, $deviceId)) {
+					throw ApiException::permissionDenied(sprintf('User does not have object access to device "%d".', $deviceId));
 				}
 			}
 

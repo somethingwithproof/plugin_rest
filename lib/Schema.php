@@ -41,6 +41,8 @@ final class Schema {
 		'casc_register_providers'    => 'api_casc_register_providers',
 		'doctor_register_checks'     => 'api_doctor_register_checks',
 		'doctor_register_debug_info' => 'api_doctor_register_debug_info',
+		'poller_bottom'              => 'api_start_device_worker',
+		'rrd_graph_graph_options'    => 'api_graph_options',
 		'abilities_register'         => 'api_abilities_register',
 	];
 

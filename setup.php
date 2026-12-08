@@ -563,7 +563,7 @@ function api_doctor_register_debug_info($context = array()): array {
 }
 
 /**
- * Decoupled abilities_register hook exposing api-get-status, api-list-operations, and api-get-openapi.
+ * Expose the read-only REST resources through the MCP registrar.
  *
  * @param mixed $registrar Abilities registrar object.
  * @return void
@@ -589,6 +589,23 @@ function api_abilities_register($registrar): void {
 		static function (int $userId): bool {
 			return \Somethingwithproof\Api\Integration\McpAbilities::userHasViewRealm($userId);
 		},
-		$info['version'] ?? '0.1.0'
+		$info['version'] ?? '0.1.0',
+		'api_page_token_secret'
 	);
+}
+
+/** Run the operation worker outside the polling cycle. */
+function api_start_device_worker(): void {
+	global $config;
+	if (api_boot() && ((int) $config['poller_id'] === 1 || $config['connection'] === 'online')) {
+		exec_background(PHP_BINARY, cacti_escapeshellarg(__DIR__ . '/cli/device-operations.php'));
+	}
+}
+
+/** Apply REST graph options within the native renderer.
+ * @param array<string,mixed> $options Native RRDtool arguments.
+ * @return array<string,mixed>
+ */
+function api_graph_options(array $options): array {
+	return api_boot() ? \Somethingwithproof\Api\Integration\GraphRenderer::graphOptions($options) : $options;
 }

@@ -662,6 +662,26 @@ final class InMemoryApiRepository implements ApiRepositoryInterface {
 		return $rec;
 	}
 
+	/** {@inheritdoc} */
+	public function reserveIdempotencyKey(string $key, int $userId, string $method, string $path, string $hash, int $now, int $expires): bool {
+		if ($this->getIdempotencyRecord($key, $now) !== null) {
+			return false;
+		}
+		$this->saveIdempotencyRecord($key, $userId, $method, $path, $hash, 0, '{}', $now, $expires);
+		return true;
+	}
+
+	/** {@inheritdoc} */
+	public function finishIdempotencyRecord(string $key, string $hash, int $startedAt, int $status, string $json): void {
+		$row = $this->idempotency[$key] ?? null;
+		if ($row === null || $row['request_hash'] !== $hash || $row['created_at'] !== $startedAt || $row['status_code'] !== 0) {
+			throw \Somethingwithproof\Api\Aip\ApiException::unavailable('The original request ID reservation has changed.');
+		}
+		$row['response_json'] = $json;
+		$row['status_code'] = $status;
+		$this->idempotency[$key] = $row;
+	}
+
 	/**
 	 * {@inheritdoc}
 	 */

@@ -315,6 +315,12 @@ interface ApiRepositoryInterface {
 	 */
 	public function getIdempotencyRecord(string $scopedKey, int $now): ?array;
 
+	/** Reserve a fresh key before executing a mutation. Only the first caller succeeds. */
+	public function reserveIdempotencyKey(string $key, int $userId, string $method, string $path, string $hash, int $now, int $expires): bool;
+
+	/** Publish a result only if this attempt still owns the reservation. */
+	public function finishIdempotencyRecord(string $key, string $hash, int $startedAt, int $status, string $json): void;
+
 	/**
 	 * Persist an idempotency cache record.
 	 *

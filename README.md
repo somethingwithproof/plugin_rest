@@ -12,9 +12,35 @@ Cacti 1.2 ships a web console and CLI scripts, but automation tools such as Terr
 - **Application Passwords authentication:** Issues per-user revocable bearer tokens (`cacti_pat_<8-hex-prefix>_<48-hex-secret>`) inspired by WordPress Application Passwords. Tokens are stored as SHA-256 digests, verified with `hash_equals()`, bound to the owner's Cacti RBAC realms, and restricted by optional scopes (`read`, `write`, `admin`), expiration timestamps, and IPv4/IPv6 CIDR allowlists.
 - **Composable authorization:** Uses a Drupal-inspired tri-state `AccessResult` (`allowed`, `forbidden`, `neutral`) where explicit denial always dominates, combining token scopes, Cacti realm permissions, and Cacti per-object ACLs (`policy_hosts`, `policy_graphs`, `policy_trees`, and `user_auth_perms`).
 - **Live OpenAPI 3.1 discovery:** Serves `/v1/openapi.json` dynamically describing all core endpoints and any sibling plugin collections registered through `api_register_resources`.
-- **Decoupled plugin ecosystem hooks:** Zero hard PHP imports of sibling plugins. Sibling plugins optionally register collections via plain PHP array descriptors (`api_register_resources`), while `plugin_rest` registers `casc_register_providers` (`slug: api`, declarative config only), `doctor_register_checks`, `doctor_register_debug_info` (redacted diagnostic snapshot with zero tokens or hashes), and `abilities_register` (`api-get-status`, `api-list-operations`, `api-get-openapi`), alongside static `schema/api.schema.yaml` separating Config from State.
+- **Decoupled plugin ecosystem hooks:** Zero hard PHP imports of sibling plugins. Sibling plugins optionally register collections via plain PHP array descriptors (`api_register_resources`), while `plugin_rest` registers `casc_register_providers` (`slug: api`, declarative config only), `doctor_register_checks`, `doctor_register_debug_info` (redacted diagnostic snapshot with zero tokens or hashes), and `abilities_register` (read-only `rest-*` tools), alongside static `schema/api.schema.yaml` separating Config from State.
 - **Self-graphing Cacti telemetry:** Ships a PHP 8.0-parseable Cacti script-server entry point (`scripts/ss_api_stats.php`) backed by `lib/Metrics/ApiMetricsCollector.php` emitting `active_tokens`, `revoked_tokens`, `operations_pending`, `operations_running`, `operations_failed`, `idempotency_keys`, `rate_limit_buckets`, and `registered_collections` in Cacti `field:value` format (or `field:U` on database/runtime failure).
 - **Console UI and CLI:** Provides 3-tier RBAC Console pages (`api_view.php`, `api_tokens.php`, `api_admin.php`) and `cli/api.php` for token lifecycle management, OpenAPI export, operations listing, and health checks.
+
+
+### Read-only MCP tools
+
+The REST candidate implements 38 HTTP operations across 29 paths, including OpenAPI
+discovery. With the MCP plugin enabled, administrators can expose 23 read-only
+tools through **Management > MCP > Abilities**. MCP clients use their MCP personal
+token. Direct REST clients use a REST application password or an authenticated
+Cacti session. The caller's Cacti realms and object permissions apply to both.
+
+- Use `rest-list-*` and `rest-get-*` to read all nine core collections. List calls accept `page_size`, `page_token`, `filter`, `order_by`, and `read_mask`. Pass the resource ID as a string for a single read.
+- Use `rest-list-graphs` with a numeric `device` ID to find its graphs. Call `rest-render-graph` with the graph ID and `format` to retrieve the PNG or SVG in `imageData`.
+- Use `rest-get-status` to discover extension collections and `rest-get-openapi` to list documented paths. The `rest-list-extensions` and `rest-get-extension` tools take a collection name and return each provider record in `resourceJson`.
+
+Site and device changes, poll and reindex requests, and token management use REST.
+MCP clients can inspect the resulting operation or their own token metadata. When
+upgrading from the earlier API plugin, switch clients to the new tool IDs and
+expose the tools you need. All new REST tool IDs start hidden.
+
+### Device operations and graph images
+
+`POST /v1/devices/{id}:poll` makes the device's poller items due on its assigned collector. Poll the returned operation name with `GET /v1/operations/{id}`. Success means Cacti recorded a subsequent successful device availability check. Individual data source values can still be unknown. `:reindex` runs each assigned data query and reports the number completed. A disabled device, missing poller items, missing queries or an unsuccessful query produces an operation error.
+
+The plugin starts `cli/device-operations.php` after each poller cycle. You can run the same command manually on the assigned collector. The worker checks the originating account and token again before starting. A queued request can be cancelled. Once claimed, it runs to completion or returns an error. Requests expire after one hour when a worker next checks them. An interrupted reindex reports an uncertain outcome and requires a fresh request to run again.
+
+`POST /v1/graphs/{id}:render` returns image metadata and a browser URL. Send `{"format":"svg","includeImage":true}` to receive base64-encoded image bytes in `imageData` using the caller's REST credentials. The supported formats are `png` and `svg`. Inline images are limited to 700 KiB before encoding. The nested device-graph route accepts the same options.
 
 ## Architecture
 
@@ -86,7 +112,7 @@ curl -sS \
   "https://cacti.example.com/plugins/rest/api.php/v1/devices?filter=status%20%3D%203&page_size=25"
 ```
 
-5. Perform an idempotent create and optimistic-concurrency partial update:
+5. Perform an idempotent create and optimistic-concurrency partial update. An overlapping request with the same key can return HTTP 409 while the first request runs. Retry with the same key to retrieve its recorded result. If a worker exits before recording a result, check the resource before issuing a new key.
 
 ```bash
 curl -sS -X POST \

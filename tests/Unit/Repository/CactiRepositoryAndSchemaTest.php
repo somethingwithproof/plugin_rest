@@ -48,6 +48,11 @@ final class CactiRepositoryAndSchemaTest extends TestCase {
 		];
 
 		eval('
+			function is_graph_allowed($graph, $user) { return isset($_SESSION["sess_simple_perms"]) || ($graph === 7 && $user === 2); }
+			function db_affected_rows($connection = false) { return 1; }
+			function api_device_save(...$args) { $GLOBALS["__db_calls"][] = ["save", $args]; return 1; }
+			function api_device_disable_devices($ids) { $GLOBALS["__db_calls"][] = ["disable", $ids]; }
+			function api_device_enable_devices($ids) { $GLOBALS["__db_calls"][] = ["enable", $ids]; }
 			function api_delete_graphs(&$ids, $delete_type) {}
 			function api_data_source_remove_multi($ids) {}
 			function remote_poller_up($poller_id) { return false; }
@@ -98,8 +103,14 @@ final class CactiRepositoryAndSchemaTest extends TestCase {
 		$this->assertCount(1, $repo->listDevices(FilterParser::parse('hostname : "10."')));
 		$this->assertNotNull($repo->getDevice(1));
 		$this->assertNotNull($repo->createDevice(['description' => 'SW', 'hostname' => '10.0.0.1']));
+		$GLOBALS['__db_next']['row'] += ['hostname' => '10.0.0.1', 'snmp_password' => 'preserved-fixture'];
 		$this->assertNotNull($repo->updateDevice(1, ['description' => 'SW2', 'disabled' => true, 'snmp_port' => 161]));
 		$this->assertNotNull($repo->setDeviceDisabled(1, true));
+		$this->assertNotNull($repo->setDeviceDisabled(1, false));
+		$this->assertContains(['enable', [1]], $GLOBALS['__db_calls']);
+		$this->assertContains(['disable', [1]], $GLOBALS['__db_calls']);
+		$saves = array_values(array_filter($GLOBALS['__db_calls'], static fn ($c) => $c[0] === 'save'));
+		$this->assertSame('preserved-fixture', $saves[1][1][7]);
 		$this->assertTrue($repo->deleteDevice(1));
 		$this->assertContains(['device_remove', 1], $GLOBALS['__db_calls']);
 		$GLOBALS['__db_next']['row'] = ['id' => '1', 'enabled' => 'on'];
@@ -203,8 +214,14 @@ final class CactiRepositoryAndSchemaTest extends TestCase {
 		$this->assertContains('host.php', $realms);
 		$this->assertContains('data_sources.php', $realms);
 
+		// Plugin management is independently granted, even for settings administrators.
+		$GLOBALS['__db_next']['assoc'] = [['realm_id' => 15]];
+		$this->assertNotContains('plugins.php', $repo->getUserRealms(2));
+		$GLOBALS['__db_next']['assoc'] = [['file' => 'plugins.php']];
+		$this->assertContains('plugins.php', $repo->getUserRealms(1));
+
 		// Verify health stats SQL checks top-level JSON $.state and getUserRealms queries group realms.
-		$allSql = implode("\n", array_map(static fn (array $c): string => (string) ($c[1] ?? ''), $GLOBALS['__db_calls']));
+		$allSql = implode("\n", array_map(static fn (array $c): string => is_string($c[1] ?? null) ? $c[1] : '', $GLOBALS['__db_calls']));
 		$this->assertStringContainsString("JSON_EXTRACT(metadata_json, '$.state')", $allSql);
 		$this->assertStringContainsString('user_auth_group_realm', $allSql);
 
@@ -225,7 +242,11 @@ final class CactiRepositoryAndSchemaTest extends TestCase {
 		// Policy 1 with listed count 1 => denied; DB error (false) or unknown policy (0) fails closed.
 		$GLOBALS['__db_next']['cell'] = 1;
 		$this->assertFalse($repo->isDeviceAllowedForUser(1, 5));
+		$_SESSION['sess_simple_perms'] = true;
 		$this->assertFalse($repo->isGraphAllowedForUser(1, 5));
+		$this->assertTrue($_SESSION['sess_simple_perms']);
+		$this->assertTrue($repo->isGraphAllowedForUser(2, 7));
+		$this->assertFalse($repo->isGraphAllowedForUser(0, 7));
 		$this->assertFalse($repo->isTreeAllowedForUser(1, 5));
 
 		// Enabled group grant allows access when direct user policy denies.

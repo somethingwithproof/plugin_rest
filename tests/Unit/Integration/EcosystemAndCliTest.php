@@ -209,7 +209,7 @@ final class EcosystemAndCliTest extends TestCase {
 	}
 
 	/**
-	 * Verify McpAbilities registers api-get-status, api-list-operations, and api-get-openapi cleanly.
+	 * Verify McpAbilities registers rest-get-status, rest-list-operations, and rest-get-openapi cleanly.
 	 *
 	 * @return void
 	 */
@@ -245,11 +245,29 @@ final class EcosystemAndCliTest extends TestCase {
 			static fn (): InMemoryApiRepository => $repo,
 			static fn (): Settings => new Settings(),
 			static fn (): ResourceRegistry => $registry,
-			static fn (int $uid): bool => $uid === 1,
-			'0.1.0'
+			static fn (int $uid): bool => in_array($uid, [1, 2], true),
+			'0.1.0',
+			static fn (): string => str_repeat('t', 32)
 		);
 
-		$this->assertSame(['api-get-status', 'api-list-operations', 'api-get-openapi'], array_keys($registered));
+		$this->assertCount(23, $registered);
+		foreach (['devices' => 'device', 'sites' => 'site', 'pollers' => 'poller', 'graphs' => 'graph', 'data-sources' => 'data-source', 'trees' => 'tree', 'plugins' => 'plugin'] as $plural => $singular) {
+			$listed = ($registered['rest-list-' . $plural]['execute'])(1, new \stdClass());
+			$rows = $listed[$plural === 'data-sources' ? 'dataSources' : $plural];
+			$this->assertNotEmpty($rows);
+			$row = ($registered['rest-get-' . $singular]['execute'])(1, (object) ['id' => (string) $rows[0]['id']]);
+			$this->assertSame($rows[0], $row);
+		}
+		$this->assertFalse(($registered['rest-list-sites']['permission'])(2));
+		$this->assertFalse(($registered['rest-list-devices']['permission'])(3));
+		$repo->deniedGraphs[2] = [10];
+		$this->assertSame([], ($registered['rest-list-graphs']['execute'])(2, (object) ['device' => 1])['graphs']);
+		$this->assertSame('devices/1/graphs/10', ($registered['rest-get-graph']['execute'])(1, (object) ['device' => 1, 'id' => '10'])['name']);
+		$repo->createSite(['name' => 'Second']);
+		$first = ($registered['rest-list-sites']['execute'])(1, (object) ['page_size' => 1, 'read_mask' => 'id']);
+		$second = ($registered['rest-list-sites']['execute'])(1, (object) ['page_size' => 1, 'page_token' => $first['nextPageToken'], 'read_mask' => 'id']);
+		$this->assertSame([['id' => 1]], $first['sites']);
+		$this->assertSame([['id' => 2]], $second['sites']);
 
 		// Recursively verify every object schema is closed and every array schema declares items + maxItems.
 		foreach ($registered as $abilityId => $spec) {
@@ -260,20 +278,20 @@ final class EcosystemAndCliTest extends TestCase {
 			}
 		}
 
-		$this->assertSame(256, $registered['api-get-status']['output_schema']['properties']['extensionCollections']['maxItems']);
+		$this->assertSame(256, $registered['rest-get-status']['output_schema']['properties']['extensionCollections']['maxItems']);
 
-		$status = ($registered['api-get-status']['execute'])(1, new \stdClass());
+		$status = ($registered['rest-get-status']['execute'])(1, new \stdClass());
 		$this->assertTrue($status['enabled']);
 		$this->assertSame(1, $status['pendingOperations']);
 
-		$ops = ($registered['api-list-operations']['execute'])(1, new \stdClass());
+		$ops = ($registered['rest-list-operations']['execute'])(1, new \stdClass());
 		$this->assertSame(2, $ops['totalSize']);
 		$this->assertCount(2, $ops['operations']);
-		$this->assertSame('device.poll', $ops['operations'][0]['metadata']['operationType']);
-		$this->assertArrayHasKey('error', $ops['operations'][1]);
-		$this->assertSame('CANCELLED', $ops['operations'][1]['error']['status']);
+		$this->assertSame('device.poll', json_decode($ops['operations'][0]['metadataJson'], true)['operationType']);
+		$this->assertArrayHasKey('errorJson', $ops['operations'][1]);
+		$this->assertSame('CANCELLED', json_decode($ops['operations'][1]['errorJson'], true)['status']);
 
-		$openapi = ($registered['api-get-openapi']['execute'])(1, new \stdClass());
+		$openapi = ($registered['rest-get-openapi']['execute'])(1, new \stdClass());
 		$this->assertSame('3.1.0', $openapi['openapi']);
 		$this->assertGreaterThan(15, $openapi['pathCount']);
 	}

@@ -25,6 +25,30 @@ if (!api_page_start()) {
 	exit;
 }
 
+if (($_GET['action'] ?? '') === 'render') {
+	$graph = filter_input(INPUT_GET, 'local_graph_id', FILTER_VALIDATE_INT);
+	$format = $_GET['image_format'] ?? 'png';
+	$user = (int) ($_SESSION['sess_user_id'] ?? 0);
+	$repo = new \Somethingwithproof\Api\Repository\CactiApiRepository(false);
+	try {
+		if (!$graph || $graph < 1 || !in_array($format, ['png', 'svg'], true)) {
+			throw \Somethingwithproof\Api\Aip\ApiException::invalidArgument('Invalid graph render request.');
+		}
+		if (!is_realm_allowed($user_auth_realm_filenames['graphs.php']) || !$repo->isGraphAllowedForUser($user, $graph)) {
+			throw \Somethingwithproof\Api\Aip\ApiException::permissionDenied('Access to the graph is denied.');
+		}
+		$image = \Somethingwithproof\Api\Integration\GraphRenderer::render($graph, $format, $user);
+		header('Content-Type: ' . ($format === 'svg' ? 'image/svg+xml' : 'image/png'));
+		header('Cache-Control: private, no-store');
+		header('X-Content-Type-Options: nosniff');
+		header("Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox");
+		print $image;
+	} catch (\Somethingwithproof\Api\Aip\ApiException $error) {
+		\Somethingwithproof\Api\Http\Response::fromError($error->errorStatus)->send();
+	}
+	exit;
+}
+
 $api_settings   = api_settings();
 $api_repo       = new \Somethingwithproof\Api\Repository\CactiApiRepository(false);
 $api_registry   = api_resource_registry();

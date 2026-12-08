@@ -199,76 +199,63 @@ final class CactiApiRepository implements ApiRepositoryInterface {
 	 * {@inheritdoc}
 	 */
 	public function createDevice(array $data): array {
-		$disabled = ($data['disabled'] ?? false) === true || ($data['disabled'] ?? '') === 'on' ? 'on' : '';
-
-		db_execute_prepared(
-			'INSERT INTO host (poller_id, site_id, host_template_id, description, hostname, location, notes, external_id, snmp_version, snmp_port, disabled) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-			[
-				self::intVal($data['poller_id'] ?? 1, 1),
-				self::intVal($data['site_id'] ?? 0, 0),
-				self::intVal($data['host_template_id'] ?? 0, 0),
-				self::str($data['description'] ?? ''),
-				self::str($data['hostname'] ?? ''),
-				self::str($data['location'] ?? ''),
-				self::str($data['notes'] ?? ''),
-				self::str($data['external_id'] ?? ''),
-				self::intVal($data['snmp_version'] ?? 2, 2),
-				self::intVal($data['snmp_port'] ?? 161, 161),
-				$disabled,
-			],
-			true,
-			$this->connection
-		);
-
-		$id  = (int) db_fetch_insert_id($this->connection);
-		$row = $this->getDevice($id);
-
-		return $row ?? ['id' => $id, 'description' => self::str($data['description'] ?? '')];
+		return $this->saveDevice(0, $data);
 	}
 
-	/**
-	 * {@inheritdoc}
-	 */
+	/** {@inheritdoc} */
 	public function updateDevice(int $id, array $data): ?array {
-		if ($this->getDevice($id) === null) {
+		// The native API requires a full record, including credentials outside REST's read mask.
+		$existing = $this->fetchRow("SELECT * FROM host WHERE id = ? AND deleted = ''", [$id]);
+		if ($existing === null) {
 			return null;
 		}
 
-		$intCols    = ['poller_id', 'site_id', 'host_template_id', 'snmp_version', 'snmp_port'];
-		$stringCols = ['description', 'hostname', 'location', 'notes', 'external_id'];
-		$sets       = [];
-		$params     = [];
+		return $this->saveDevice($id, array_replace($existing, $data));
+	}
 
-		foreach ($intCols as $col) {
-			if (array_key_exists($col, $data)) {
-				$sets[]   = $col . ' = ?';
-				$params[] = self::intVal($data[$col], 0);
+	/** Save through Cacti so template assignments, hooks and collector replication run.
+	 * @param array<string,mixed> $device Device fields.
+	 * @return array<string,mixed>
+	 */
+	private function saveDevice(int $id, array $device): array {
+		$this->loadDeviceApi();
+		$saved = api_device_save(
+			$id, $device['host_template_id'] ?? 0, $device['description'], $device['hostname'],
+			$device['snmp_community'] ?? '', $device['snmp_version'] ?? 2,
+			$device['snmp_username'] ?? '', $device['snmp_password'] ?? '', $device['snmp_port'] ?? 161,
+			$device['snmp_timeout'] ?? 500, in_array($device['disabled'] ?? '', [true, 'on'], true) ? 'on' : '',
+			$device['availability_method'] ?? 1, $device['ping_method'] ?? 0, $device['ping_port'] ?? 0,
+			$device['ping_timeout'] ?? 500, $device['ping_retries'] ?? 2, $device['notes'] ?? '',
+			$device['snmp_auth_protocol'] ?? '', $device['snmp_priv_passphrase'] ?? '',
+			$device['snmp_priv_protocol'] ?? '', $device['snmp_context'] ?? '', $device['snmp_engine_id'] ?? '',
+			$device['max_oids'] ?? 10, $device['device_threads'] ?? 1, $device['poller_id'] ?? 1,
+			$device['site_id'] ?? 0, $device['external_id'] ?? '', $device['location'] ?? '',
+			$device['bulk_walk_size'] ?? -1
+		);
+
+		if (!is_numeric($saved) || $saved < 1) {
+			throw ApiException::invalidArgument('Cacti could not save the device with the supplied settings.');
+		}
+
+		return $this->getDevice((int) $saved) ?? throw ApiException::internal('The saved device could not be read.');
+	}
+
+	/** Native device routines use the active Cacti connection. */
+	private function loadDeviceApi(): void {
+		global $config;
+
+		if ($this->connection !== false) {
+			$active = db_fetch_cell_prepared('SELECT CONNECTION_ID()');
+			$bound = db_fetch_cell_prepared('SELECT CONNECTION_ID()', [], '', true, $this->connection);
+			if (!is_numeric($active) || (string) $active !== (string) $bound) {
+				throw ApiException::internal('Device changes require the active Cacti connection.');
 			}
 		}
-
-		foreach ($stringCols as $col) {
-			if (array_key_exists($col, $data)) {
-				$sets[]   = $col . ' = ?';
-				$params[] = self::str($data[$col]);
+		if (!function_exists('api_device_save')) {
+			foreach (['api_device', 'api_data_source', 'api_graph', 'api_tree', 'api_automation', 'data_query', 'poller', 'snmp', 'snmpagent', 'template', 'utility'] as $library) {
+				require_once $config['library_path'] . '/' . $library . '.php';
 			}
 		}
-
-		if (array_key_exists('disabled', $data)) {
-			$sets[]   = 'disabled = ?';
-			$params[] = ($data['disabled'] === true || $data['disabled'] === 'on') ? 'on' : '';
-		}
-
-		if ($sets !== []) {
-			$params[] = $id;
-			db_execute_prepared(
-				'UPDATE host SET ' . implode(', ', $sets) . ' WHERE id = ?',
-				$params,
-				true,
-				$this->connection
-			);
-		}
-
-		return $this->getDevice($id);
 	}
 
 	/**
@@ -279,30 +266,7 @@ final class CactiApiRepository implements ApiRepositoryInterface {
 			return false;
 		}
 
-		global $config;
-
-		// Cacti's removal API works on its active connection and also notifies remote collectors.
-		if ($this->connection !== false) {
-			$active = db_fetch_cell_prepared('SELECT CONNECTION_ID()');
-			$bound = db_fetch_cell_prepared('SELECT CONNECTION_ID()', [], '', true, $this->connection);
-			if (!is_numeric($active) || (string) $active !== (string) $bound) {
-				throw ApiException::internal('Device removal requires the active Cacti connection.');
-			}
-		}
-
-		if (!function_exists('api_device_remove')) {
-			require_once $config['library_path'] . '/api_device.php';
-		}
-		if (!function_exists('api_delete_graphs')) {
-			require_once $config['library_path'] . '/api_graph.php';
-		}
-		if (!function_exists('api_data_source_remove_multi')) {
-			require_once $config['library_path'] . '/api_data_source.php';
-		}
-		if (!function_exists('remote_poller_up')) {
-			require_once $config['library_path'] . '/poller.php';
-		}
-
+		$this->loadDeviceApi();
 		api_device_remove($id);
 
 		if ($this->getDevice($id) !== null) {
@@ -320,12 +284,12 @@ final class CactiApiRepository implements ApiRepositoryInterface {
 			return null;
 		}
 
-		db_execute_prepared(
-			'UPDATE host SET disabled = ? WHERE id = ?',
-			[$disabled ? 'on' : '', $id],
-			true,
-			$this->connection
-		);
+		$this->loadDeviceApi();
+		if ($disabled) {
+			api_device_disable_devices([$id]);
+		} else {
+			api_device_enable_devices([$id]);
+		}
 
 		return $this->getDevice($id);
 	}
@@ -626,7 +590,8 @@ final class CactiApiRepository implements ApiRepositoryInterface {
 	 */
 	public function updateOperation(array $record): void {
 		db_execute_prepared(
-			'UPDATE plugin_api_operations SET done = ?, cancelled = ?, metadata_json = ?, response_json = ?, error_json = ?, updated_at = ? WHERE id = ?',
+			'UPDATE plugin_api_operations SET done = ?, cancelled = ?, metadata_json = ?, response_json = ?, error_json = ?, updated_at = ? WHERE id = ? AND done = 0'
+			. ($record['cancelled'] ? " AND COALESCE(JSON_VALUE(metadata_json, '$.state'), '') <> 'running'" : ''),
 			[
 				$record['done'] ? 1 : 0,
 				$record['cancelled'] ? 1 : 0,
@@ -639,6 +604,12 @@ final class CactiApiRepository implements ApiRepositoryInterface {
 			true,
 			$this->connection
 		);
+		if ((int) db_affected_rows($this->connection) === 0) {
+			$current = $this->getOperation($record['id']);
+			if ($current === null || !$current['done'] || ($record['cancelled'] && !$current['cancelled'])) {
+				throw ApiException::failedPrecondition('The operation has already started or changed state.');
+			}
+		}
 	}
 
 	/**
@@ -646,11 +617,14 @@ final class CactiApiRepository implements ApiRepositoryInterface {
 	 */
 	public function deleteOperation(string $id): void {
 		db_execute_prepared(
-			'DELETE FROM plugin_api_operations WHERE id = ?',
+			"DELETE FROM plugin_api_operations WHERE id = ? AND (done = 1 OR COALESCE(JSON_VALUE(metadata_json, '$.state'), '') <> 'running')",
 			[$id],
 			true,
 			$this->connection
 		);
+		if ((int) db_affected_rows($this->connection) === 0 && $this->getOperation($id) !== null) {
+			throw ApiException::failedPrecondition('The operation is already running.');
+		}
 	}
 
 	/**
@@ -677,6 +651,32 @@ final class CactiApiRepository implements ApiRepositoryInterface {
 			'created_at'    => self::intVal($row['created_at'] ?? 0, 0),
 			'expires_at'    => self::intVal($row['expires_at'] ?? 0, 0),
 		];
+	}
+
+	/** {@inheritdoc} */
+	public function reserveIdempotencyKey(string $key, int $userId, string $method, string $path, string $hash, int $now, int $expires): bool {
+		if (!db_execute_prepared('DELETE FROM plugin_api_idempotency WHERE request_id = ? AND expires_at <= ?', [$key, $now], true, $this->connection)) {
+			throw ApiException::unavailable('The request ID store is unavailable.');
+		}
+		// The primary key makes simultaneous claims mutually exclusive. A committed
+		// reservation also survives a worker exit between a native write and its reply.
+		$ok = db_execute_prepared("INSERT IGNORE INTO plugin_api_idempotency
+			(request_id, user_id, method, path, request_hash, status_code, response_json, created_at, expires_at)
+			VALUES (?, ?, ?, ?, ?, 0, '{}', ?, ?)", [$key, $userId, $method, $path, $hash, $now, $expires], true, $this->connection);
+		if (!$ok) {
+			throw ApiException::unavailable('The request ID could not be reserved.');
+		}
+		return (int) db_affected_rows($this->connection) === 1;
+	}
+
+	/** {@inheritdoc} */
+	public function finishIdempotencyRecord(string $key, string $hash, int $startedAt, int $status, string $json): void {
+		$ok = db_execute_prepared('UPDATE plugin_api_idempotency SET status_code = ?, response_json = ?
+			WHERE request_id = ? AND request_hash = ? AND created_at = ? AND status_code = 0',
+			[$status, $json, $key, $hash, $startedAt], true, $this->connection);
+		if (!$ok || (int) db_affected_rows($this->connection) !== 1) {
+			throw ApiException::unavailable('The result could not be recorded against the original request ID.');
+		}
 	}
 
 	/**
@@ -831,7 +831,7 @@ final class CactiApiRepository implements ApiRepositoryInterface {
 			4  => ['tree.php'],
 			5  => ['graphs.php'],
 			7  => ['graphs.php', 'tree.php'],
-			15 => ['settings.php', 'plugins.php'],
+			15 => ['settings.php'], // Plugin management uses the separately registered plugins.php realm.
 		];
 
 		foreach ($coreRealmIds as $row) {
@@ -866,7 +866,25 @@ final class CactiApiRepository implements ApiRepositoryInterface {
 	 * {@inheritdoc}
 	 */
 	public function isGraphAllowedForUser(int $userId, int $graphId): bool {
-		return $this->checkObjectPolicy($userId, $graphId, 1, 'policy_graphs');
+		if ($userId < 1 || $graphId < 1 || !function_exists('is_graph_allowed')) {
+			return false;
+		}
+		if ($this->connection !== false) {
+			$active = db_fetch_cell_prepared('SELECT CONNECTION_ID()');
+			$bound = db_fetch_cell_prepared('SELECT CONNECTION_ID()', [], '', true, $this->connection);
+			if (!is_numeric($active) || (string) $active !== (string) $bound) {
+				return false;
+			}
+		}
+		// Cacti 1.2 caches simple graph permissions in one unkeyed session value.
+		// Resolve every explicit principal independently of any browser session.
+		$session = $_SESSION ?? [];
+		$_SESSION = array_diff_key($session, ['sess_simple_perms' => true]);
+		try {
+			return is_graph_allowed($graphId, $userId) === true;
+		} finally {
+			$_SESSION = $session;
+		}
 	}
 
 	/**

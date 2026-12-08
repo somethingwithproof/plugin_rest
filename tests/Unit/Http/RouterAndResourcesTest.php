@@ -35,6 +35,26 @@ use Somethingwithproof\Api\Settings;
  * CORS, and YAML content negotiation.
  */
 final class RouterAndResourcesTest extends TestCase {
+	public function testTokenAndOperationListQueries(): void {
+		$repo = InMemoryApiRepository::withDefaultFixtures();
+		$tokens = new TokenService($repo);
+		$admin = $tokens->create(1, 'bravo', ['read', 'write', 'admin'], null, [], 1700000000);
+		$tokens->create(1, 'alpha', ['read'], null, [], 1700000000);
+		$auth = ['Authorization' => 'Bearer ' . $admin['token']];
+		$router = new Router($repo, new Settings(), new ResourceRegistry(), 'secret-key-0123456789abcdef01234567');
+		$query = ['filter' => 'userId = 1', 'order_by' => 'displayName desc', 'read_mask' => 'displayName'];
+		$list = $router->handle(new Request('GET', '/v1/tokens', $query, $auth), 1700000001);
+		$this->assertSame(200, $list->statusCode);
+		$this->assertSame(['bravo', 'alpha'], array_column($list->body['tokens'], 'displayName'));
+		$query['filter'] = 'displayName = "alpha"';
+		$list = $router->handle(new Request('GET', '/v1/tokens', $query, $auth), 1700000001);
+		$this->assertSame(1, $list->body['totalSize']);
+		foreach (['tokens', 'operations'] as $resource) {
+			$response = $router->handle(new Request('GET', '/v1/' . $resource, ['order_by' => 'unknown'], $auth), 1700000001);
+			$this->assertSame(400, $response->statusCode);
+		}
+	}
+
 	/**
 	 * Verify CRUD, pagination, filtering, ETags, and custom methods across core resources.
 	 *
@@ -120,6 +140,10 @@ final class RouterAndResourcesTest extends TestCase {
 		$gRender = $router->handle(new Request('POST', '/v1/devices/1/graphs/10:render', [], $auth + ['Content-Type' => 'application/json'], json_encode(['format' => 'svg'], JSON_THROW_ON_ERROR)), 1700000033);
 		$this->assertSame(200, $gRender->statusCode);
 		$this->assertSame('image/svg+xml', $gRender->body['contentType']);
+		$this->assertStringStartsWith('/plugins/rest/api_view.php?', $gRender->body['renderUrl']);
+		$this->assertStringContainsString('image_format=svg', $gRender->body['renderUrl']);
+		$this->assertArrayNotHasKey('imageData', $gRender->body);
+		$this->assertSame(400, $router->handle(new Request('POST', '/v1/graphs/10:render', [], $auth, '{"includeImage":"yes"}'), 1700000033)->statusCode);
 
 		// Empty JSON object "{}" is valid on :render (selects default PNG), while empty array "[]" fails 400.
 		$gRenderEmptyObj = $router->handle(new Request('POST', '/v1/devices/1/graphs/10:render', [], $auth + ['Content-Type' => 'application/json'], '{}'), 1700000033);
@@ -249,6 +273,22 @@ final class RouterAndResourcesTest extends TestCase {
 		$this->assertSame('3.1.0', $openapi->body['openapi']);
 		$this->assertArrayHasKey('/v1/mypluginWidgets', $openapi->body['paths']);
 		$this->assertArrayHasKey('/v1/devices/{device}:poll', $openapi->body['paths']);
+		$this->assertSame('..', $openapi->body['servers'][0]['url']);
+		foreach ($openapi->body['paths'] as $template => $item) {
+			preg_match_all('/\{([a-zA-Z0-9_]+)\}/', $template, $matches);
+			$params = $item['parameters'] ?? [];
+			$this->assertSame($matches[1], array_column($params, 'name'), $template);
+			foreach ($params as $param) {
+				$this->assertSame('path', $param['in']);
+				$this->assertTrue($param['required']);
+			}
+		}
+		$spec = $openapi->body['paths'];
+		$create = $spec['/v1/devices']['post']['requestBody']['content']['application/json']['schema'];
+		$this->assertSame(['description', 'hostname'], $create['required']);
+		$patch = $spec['/v1/mypluginWidgets/{mypluginWidget}']['patch']['requestBody']['content']['application/json']['schema'];
+		$this->assertArrayHasKey('update_mask', $patch['properties']);
+		$this->assertArrayHasKey('label', $patch['properties']);
 	}
 
 	/**

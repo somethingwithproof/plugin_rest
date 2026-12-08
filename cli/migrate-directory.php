@@ -31,6 +31,12 @@ if ((int) $config['poller_id'] !== 1 || basename(dirname(__DIR__)) !== 'rest') {
 	exit(1);
 }
 
+require_once dirname(__DIR__) . '/setup.php';
+if (!api_boot()) {
+	fwrite(STDERR, "REST requires PHP 8.2 or newer.\n");
+	exit(1);
+}
+
 if (!db_begin_transaction()) {
 	fwrite(STDERR, "Could not begin the plugin directory migration.\n");
 	exit(1);
@@ -76,5 +82,11 @@ try {
 	exit(1);
 }
 
+// Schema installation can run DDL. Finish it after the directory transaction so
+// a retry can safely resume here without changing realm IDs or stored tokens.
+if (!plugin_rest_upgrade() || !(new \Somethingwithproof\Api\Schema(false))->hooksRegistered()) {
+	fwrite(STDERR, "Directory migrated. Correct the schema or hook registration error and rerun this command.\n");
+	exit(1);
+}
 api_plugin_replicate_config();
 echo "REST API plugin directory is rest.\n";

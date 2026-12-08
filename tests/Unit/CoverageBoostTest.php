@@ -160,7 +160,7 @@ final class CoverageBoostTest extends TestCase {
 			}
 		};
 		api_abilities_register($abReg);
-		$this->assertCount(3, $captured);
+		$this->assertCount(23, $captured);
 
 		$GLOBALS['__api_options']['api_uninstall_keep_tables'] = 'on';
 		plugin_rest_uninstall();
