@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -19,7 +19,7 @@
 
 chdir('../../');
 include('./include/auth.php');
-include_once('./plugins/api/setup.php');
+include_once(__DIR__ . '/setup.php');
 
 if (!api_page_start()) {
 	exit;
@@ -37,7 +37,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 	$submitted_csrf = isset_request_var('api_csrf_token') ? (string) get_nfilter_request_var('api_csrf_token') : '';
 
 	if (!hash_equals($api_csrf, $submitted_csrf)) {
-		$api_error = __('Invalid CSRF token. Reload the page and retry.', 'api');
+		$api_error = __('Invalid CSRF token. Reload the page and retry.', 'rest');
 	} else {
 		$action = isset_request_var('action') ? (string) get_nfilter_request_var('action') : '';
 
@@ -66,7 +66,7 @@ $api_tokens = array_map(static function (array $r) use ($api_tokens_svc): array 
 }, $api_rows);
 
 top_header();
-html_start_box(__('API Application Passwords', 'api'), '100%', false, 3, 'center', '');
+html_start_box(__('API Application Passwords', 'rest'), '100%', false, 3, 'center', '');
 print '<tr><td>';
 
 if ($api_error !== null) {
@@ -76,16 +76,16 @@ if ($api_error !== null) {
 print '<form method="post" action="api_tokens.php" style="margin-bottom:14px;">'
 	. '<input type="hidden" name="api_csrf_token" value="' . html_escape($api_csrf) . '">'
 	. '<input type="hidden" name="action" value="create">'
-	. '<label for="display_name">' . html_escape(__('Label:', 'api')) . ' </label>'
+	. '<label for="display_name">' . html_escape(__('Label:', 'rest')) . ' </label>'
 	. '<input type="text" id="display_name" name="display_name" maxlength="128" required> '
-	. '<label for="scopes">' . html_escape(__('Scopes:', 'api')) . ' </label>'
+	. '<label for="scopes">' . html_escape(__('Scopes:', 'rest')) . ' </label>'
 	. '<select id="scopes" name="scopes">'
 	. '<option value="read">read</option>'
 	. '<option value="read,write">read,write</option>'
 	. '</select> '
-	. '<label for="cidr_allowlist">' . html_escape(__('CIDR Allowlist (optional):', 'api')) . ' </label>'
+	. '<label for="cidr_allowlist">' . html_escape(__('CIDR Allowlist (optional):', 'rest')) . ' </label>'
 	. '<input type="text" id="cidr_allowlist" name="cidr_allowlist" placeholder="10.0.0.0/8"> '
-	. '<button type="submit" class="ui-button ui-corner-all ui-widget">' . html_escape(__('Create Token', 'api')) . '</button>'
+	. '<button type="submit" class="ui-button ui-corner-all ui-widget">' . html_escape(__('Create Token', 'rest')) . '</button>'
 	. '</form>';
 
 print \Somethingwithproof\Api\Ui\PagesRenderer::renderTokensTable($api_tokens, $api_new_secret, $api_csrf, 'api_tokens.php');

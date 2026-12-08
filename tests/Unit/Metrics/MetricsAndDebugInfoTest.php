@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -182,8 +182,8 @@ final class MetricsAndDebugInfoTest extends TestCase {
 		$this->assertCount(1, $sections);
 		$section = $sections[0];
 		$this->assertSame('api.overview', $section['id']);
-		$this->assertSame('api', $section['plugin']);
-		$this->assertSame('REST API (plugin_api)', $section['label']);
+		$this->assertSame('rest', $section['plugin']);
+		$this->assertSame('REST API (plugin_rest)', $section['label']);
 		$this->assertFalse($section['private']);
 		$fields = $section['fields'];
 

@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -28,7 +28,7 @@ use Somethingwithproof\Api\Auth\TokenService;
  */
 final class Settings {
 	/**
-	 * Setting keys managed by plugin_api.
+	 * Setting keys managed by plugin_rest.
 	 */
 	public const NAMES = [
 		'api_enabled',
@@ -202,76 +202,76 @@ final class Settings {
 	public static function form(): array {
 		return [
 			'api_header' => [
-				'friendly_name' => __('Google AIP REST API', 'api'),
+				'friendly_name' => __('Google AIP REST API', 'rest'),
 				'method'        => 'spacer',
 			],
 			'api_enabled' => [
-				'friendly_name' => __('Enable REST API', 'api'),
-				'description'   => __('Allow authenticated clients to access /plugins/api/v1 endpoints.', 'api'),
+				'friendly_name' => __('Enable REST API', 'rest'),
+				'description'   => __('Allow authenticated clients to access /plugins/rest/v1 endpoints.', 'rest'),
 				'method'        => 'checkbox',
 				'default'       => 'on',
 			],
 			'api_rate_limit_per_min' => [
-				'friendly_name' => __('Rate Limit (Requests / Minute)', 'api'),
-				'description'   => __('Maximum requests allowed per 60-second window per token or client IP.', 'api'),
+				'friendly_name' => __('Rate Limit (Requests / Minute)', 'rest'),
+				'description'   => __('Maximum requests allowed per 60-second window per token or client IP.', 'rest'),
 				'method'        => 'textbox',
 				'default'       => (string) self::DEFAULT_RATE_LIMIT_PER_MIN,
 				'max_length'    => '6',
 				'size'          => '10',
 			],
 			'api_default_token_ttl_days' => [
-				'friendly_name' => __('Default Token TTL (Days)', 'api'),
-				'description'   => __('Default expiration period in days for newly created Application Passwords (0 disables default expiry).', 'api'),
+				'friendly_name' => __('Default Token TTL (Days)', 'rest'),
+				'description'   => __('Default expiration period in days for newly created Application Passwords (0 disables default expiry).', 'rest'),
 				'method'        => 'textbox',
 				'default'       => (string) self::DEFAULT_TOKEN_TTL_DAYS,
 				'max_length'    => '4',
 				'size'          => '10',
 			],
 			'api_cors_origins' => [
-				'friendly_name' => __('CORS Allowlisted Origins', 'api'),
-				'description'   => __('Comma- or newline-separated origins permitted to call the API from browsers (never use * with credentials).', 'api'),
+				'friendly_name' => __('CORS Allowlisted Origins', 'rest'),
+				'description'   => __('Comma- or newline-separated origins permitted to call the API from browsers (never use * with credentials).', 'rest'),
 				'method'        => 'textarea',
 				'default'       => '',
 				'textarea_rows' => '3',
 				'textarea_cols' => '60',
 			],
 			'api_cors_allow_credentials' => [
-				'friendly_name' => __('CORS Allow Credentials', 'api'),
-				'description'   => __('Emit Access-Control-Allow-Credentials: true for explicitly allowlisted origins (ignored if origin is *).', 'api'),
+				'friendly_name' => __('CORS Allow Credentials', 'rest'),
+				'description'   => __('Emit Access-Control-Allow-Credentials: true for explicitly allowlisted origins (ignored if origin is *).', 'rest'),
 				'method'        => 'checkbox',
 				'default'       => '',
 			],
 			'api_require_tls' => [
-				'friendly_name' => __('Require HTTPS', 'api'),
-				'description'   => __('Reject non-HTTPS API requests with 400 FAILED_PRECONDITION.', 'api'),
+				'friendly_name' => __('Require HTTPS', 'rest'),
+				'description'   => __('Reject non-HTTPS API requests with 400 FAILED_PRECONDITION.', 'rest'),
 				'method'        => 'checkbox',
 				'default'       => '',
 			],
 			'api_trusted_proxies' => [
-				'friendly_name' => __('Trusted Reverse Proxies', 'api'),
-				'description'   => __('Comma- or newline-separated IPv4/IPv6 addresses or CIDR blocks trusted to supply X-Forwarded-Proto.', 'api'),
+				'friendly_name' => __('Trusted Reverse Proxies', 'rest'),
+				'description'   => __('Comma- or newline-separated IPv4/IPv6 addresses or CIDR blocks trusted to supply X-Forwarded-Proto.', 'rest'),
 				'method'        => 'textarea',
 				'default'       => '',
 				'textarea_rows' => '3',
 				'textarea_cols' => '60',
 			],
 			'api_max_body_bytes' => [
-				'friendly_name' => __('Max Request Body Size (Bytes)', 'api'),
-				'description'   => __('Upper bound on HTTP request payloads accepted by the REST API (default 1048576 = 1 MiB).', 'api'),
+				'friendly_name' => __('Max Request Body Size (Bytes)', 'rest'),
+				'description'   => __('Upper bound on HTTP request payloads accepted by the REST API (default 1048576 = 1 MiB).', 'rest'),
 				'method'        => 'textbox',
 				'default'       => (string) self::DEFAULT_MAX_BODY_BYTES,
 				'max_length'    => '8',
 				'size'          => '12',
 			],
 			'api_enable_yaml_negotiation' => [
-				'friendly_name' => __('Enable YAML Content Negotiation', 'api'),
-				'description'   => __('Allow clients sending Accept: application/yaml to receive YAML responses.', 'api'),
+				'friendly_name' => __('Enable YAML Content Negotiation', 'rest'),
+				'description'   => __('Allow clients sending Accept: application/yaml to receive YAML responses.', 'rest'),
 				'method'        => 'checkbox',
 				'default'       => '',
 			],
 			'api_uninstall_keep_tables' => [
-				'friendly_name' => __('Keep State Tables on Uninstall', 'api'),
-				'description'   => __('Preserve plugin_api_tokens, plugin_api_operations, plugin_api_idempotency, and plugin_api_rate_limits on uninstall.', 'api'),
+				'friendly_name' => __('Keep State Tables on Uninstall', 'rest'),
+				'description'   => __('Preserve plugin_api_tokens, plugin_api_operations, plugin_api_idempotency, and plugin_api_rate_limits on uninstall.', 'rest'),
 				'method'        => 'checkbox',
 				'default'       => '',
 			],

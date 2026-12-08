@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -195,7 +195,7 @@ final class CascProvider {
 	 * Register the "api" CasC provider with either a plain array registrar or an object registrar.
 	 *
 	 * Uses reflection on the registrar's register() signature when an object is
-	 * supplied so plugin_api never imports any sibling plugin PHP classes.
+	 * supplied so plugin_rest never imports any sibling plugin PHP classes.
 	 *
 	 * @param mixed                                 $registrar      Array or object registrar passed by hook caller.
 	 * @param callable(): Settings                  $settingsReader Callback returning live Settings.

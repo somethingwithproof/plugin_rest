@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -36,7 +36,7 @@ final class DoctorChecks {
 	/**
 	 * Plugin slug reported in diagnostic descriptors and debug info sections.
 	 */
-	private const PLUGIN = 'api';
+	private const PLUGIN = 'rest';
 
 	/**
 	 * Diagnostic check category displayed in plugin_doctor reports.
@@ -155,7 +155,7 @@ final class DoctorChecks {
 			[
 				'id'          => 'api.overview',
 				'plugin'      => self::PLUGIN,
-				'label'       => 'REST API (plugin_api)',
+				'label'       => 'REST API (plugin_rest)',
 				'description' => 'Redacted REST API configuration, telemetry counts, and extension registration summary (zero secrets).',
 				'private'     => false,
 				'fields'      => [

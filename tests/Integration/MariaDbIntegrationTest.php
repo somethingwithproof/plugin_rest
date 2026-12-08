@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -45,7 +45,7 @@ final class MariaDbIntegrationTest extends TestCase {
 		$this->assertTrue($schema->isCurrent());
 		$this->assertTrue($schema->hooksRegistered());
 
-		$realmCount = (int) db_fetch_cell_prepared('SELECT COUNT(*) FROM plugin_realms WHERE plugin = ?', ['api']);
+		$realmCount = (int) db_fetch_cell_prepared('SELECT COUNT(*) FROM plugin_realms WHERE plugin = ?', ['rest']);
 		$this->assertSame(count(Pages::realms()), $realmCount);
 
 		foreach (array_keys(Schema::tables()) as $table) {
@@ -165,23 +165,39 @@ final class MariaDbIntegrationTest extends TestCase {
 		$this->assertStringContainsString('registered_collections:', $metricsLine);
 		$this->assertStringNotContainsString('cacti_pat_', $metricsLine);
 
-		$checks = api_doctor_register_checks(['mode' => 'run', 'plugin' => 'api']);
+		$checks = api_doctor_register_checks(['mode' => 'run', 'plugin' => 'rest']);
 		$this->assertCount(4, $checks);
 		$this->assertSame('api.token_hygiene', $checks[0]['id']);
-		$this->assertSame('api', $checks[0]['plugin']);
+		$this->assertSame('rest', $checks[0]['plugin']);
 		$this->assertContains($checks[0]['status'], ['ok', 'warn', 'fail', 'info']);
 
-		$debugInfo = api_doctor_register_debug_info(['plugin' => 'api']);
+		$debugInfo = api_doctor_register_debug_info(['plugin' => 'rest']);
 		$this->assertCount(1, $debugInfo);
 		$this->assertSame('api.overview', $debugInfo[0]['id']);
-		$this->assertSame('api', $debugInfo[0]['plugin']);
+		$this->assertSame('rest', $debugInfo[0]['plugin']);
 		$this->assertTrue($debugInfo[0]['fields']['redacted']['value'] ?? false);
 		$this->assertSame(1, $debugInfo[0]['fields']['active_tokens']['value'] ?? 0);
 		$debugJson = json_encode($debugInfo, JSON_THROW_ON_ERROR);
 		$this->assertStringNotContainsString($issued['token'], $debugJson);
 
 		// Clean up created records and revoke token; verify revoked token returns 401.
+		db_execute_prepared('INSERT INTO host_graph (host_id, graph_template_id) VALUES (?, ?)', [$devId, 999999]);
 		$this->assertSame(204, $router->handle(new Request('DELETE', '/v1/devices/' . $devId, [], $auth))->statusCode);
+		$this->assertNull($repo->getDevice((int) $devId));
+		$this->assertSame(0, (int) db_fetch_cell_prepared('SELECT COUNT(*) FROM host_graph WHERE host_id = ?', [$devId]));
+		// An offline remote collector keeps a tombstone until Cacti can replicate the deletion.
+		$remote = $repo->createDevice(['description' => 'offline-collector fixture', 'hostname' => 'remote.invalid', 'poller_id' => 999999]);
+		$this->assertNotNull($remote);
+		$remoteId = (int) $remote['id'];
+		try {
+			db_execute_prepared('INSERT INTO host_graph (host_id, graph_template_id) VALUES (?, ?)', [$remoteId, 999999]);
+			$this->assertSame(204, $router->handle(new Request('DELETE', '/v1/devices/' . $remoteId, [], $auth))->statusCode);
+			$this->assertNull($repo->getDevice($remoteId));
+			$this->assertSame('on', db_fetch_cell_prepared('SELECT deleted FROM host WHERE id = ?', [$remoteId]));
+			$this->assertSame(0, (int) db_fetch_cell_prepared('SELECT COUNT(*) FROM host_graph WHERE host_id = ?', [$remoteId]));
+		} finally {
+			db_execute_prepared('DELETE FROM host WHERE id = ?', [$remoteId]);
+		}
 		$this->assertSame(204, $router->handle(new Request('DELETE', '/v1/sites/' . $siteId, [], $auth))->statusCode);
 		$this->assertSame(200, $router->handle(new Request('POST', '/v1/tokens/' . $tokenId . ':revoke', [], $auth))->statusCode);
 		$this->assertSame(401, $router->handle(new Request('GET', '/v1/sites', [], $auth))->statusCode);

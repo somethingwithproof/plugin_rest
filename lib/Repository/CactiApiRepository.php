@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -279,7 +279,35 @@ final class CactiApiRepository implements ApiRepositoryInterface {
 			return false;
 		}
 
-		db_execute_prepared('DELETE FROM host WHERE id = ?', [$id], true, $this->connection);
+		global $config;
+
+		// Cacti's removal API works on its active connection and also notifies remote collectors.
+		if ($this->connection !== false) {
+			$active = db_fetch_cell_prepared('SELECT CONNECTION_ID()');
+			$bound = db_fetch_cell_prepared('SELECT CONNECTION_ID()', [], '', true, $this->connection);
+			if (!is_numeric($active) || (string) $active !== (string) $bound) {
+				throw ApiException::internal('Device removal requires the active Cacti connection.');
+			}
+		}
+
+		if (!function_exists('api_device_remove')) {
+			require_once $config['library_path'] . '/api_device.php';
+		}
+		if (!function_exists('api_delete_graphs')) {
+			require_once $config['library_path'] . '/api_graph.php';
+		}
+		if (!function_exists('api_data_source_remove_multi')) {
+			require_once $config['library_path'] . '/api_data_source.php';
+		}
+		if (!function_exists('remote_poller_up')) {
+			require_once $config['library_path'] . '/poller.php';
+		}
+
+		api_device_remove($id);
+
+		if ($this->getDevice($id) !== null) {
+			throw ApiException::internal('Cacti could not remove the device.');
+		}
 
 		return true;
 	}

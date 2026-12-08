@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -81,7 +81,7 @@ final class RouterAndResourcesTest extends TestCase {
 		$this->assertSame(200, $router->handle(new Request('GET', '/v1/trees', [], $auth), 1700000019)->statusCode);
 		$this->assertSame(200, $router->handle(new Request('GET', '/v1/trees/1', [], $auth), 1700000020)->statusCode);
 		$this->assertSame(200, $router->handle(new Request('GET', '/v1/plugins', [], $auth), 1700000021)->statusCode);
-		$this->assertSame(200, $router->handle(new Request('GET', '/v1/plugins/api', [], $auth), 1700000022)->statusCode);
+		$this->assertSame(200, $router->handle(new Request('GET', '/v1/plugins/rest', [], $auth), 1700000022)->statusCode);
 
 		// Devices CRUD + custom methods :disable, :enable, :reindex, :poll.
 		$dCreate = $router->handle(new Request('POST', '/v1/devices', [], $auth + ['Content-Type' => 'application/json'], json_encode(['description' => 'Edge Router', 'hostname' => '10.1.1.1'], JSON_THROW_ON_ERROR)), 1700000023);

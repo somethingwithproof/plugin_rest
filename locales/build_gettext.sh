@@ -2,8 +2,8 @@
 # SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
-# This file is part of plugin_api, a plugin for Cacti.
-# https://github.com/somethingwithproof/plugin_api
+# This file is part of plugin_rest, a plugin for Cacti.
+# https://github.com/somethingwithproof/plugin_rest
 #
 # This program is free software; you can redistribute it and/or modify it
 # under the terms of the GNU General Public License as published by the Free
@@ -49,7 +49,7 @@ generate() {
 		-not -path './cacti/*' | sed 's|^\./||' | sort > "$filelist"
 
 	xgettext --no-wrap --add-location=file --from-code=UTF-8 --copyright-holder="Thomas Vincent" \
-		--package-name="api" --package-version="$VERSION" --msgid-bugs-address="https://github.com/somethingwithproof/plugin_api/issues" \
+		--package-name="rest" --package-version="$VERSION" --msgid-bugs-address="https://github.com/somethingwithproof/plugin_rest/issues" \
 		-F -L PHP -k__gettext -k__ -k__n:1,2 -k__x:1c,2 -k__xn:1c,2,3 -k__esc -k__esc_n:1,2 -k__esc_x:1c,2 -k__esc_xn:1c,2,3 -k__date \
 		-o "$out" -f "$filelist"
 

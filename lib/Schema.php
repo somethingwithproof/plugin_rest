@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -26,12 +26,12 @@ namespace Somethingwithproof\Api;
  */
 final class Schema {
 	/**
-	 * Current database schema version for plugin_api.
+	 * Current database schema version for plugin_rest.
 	 */
 	public const VERSION = 1;
 
 	/**
-	 * Cacti hooks registered by plugin_api.
+	 * Cacti hooks registered by plugin_rest.
 	 */
 	public const HOOKS = [
 		'auth_alternate_realms'      => 'api_auth_alternate_realms',
@@ -47,7 +47,7 @@ final class Schema {
 	/**
 	 * Plugin slug used in Cacti tables.
 	 */
-	private const PLUGIN = 'api';
+	private const PLUGIN = 'rest';
 
 	/**
 	 * Cacti settings key tracking installed schema version.
@@ -89,7 +89,7 @@ final class Schema {
 	}
 
 	/**
-	 * Create or migrate all plugin_api database tables idempotently.
+	 * Create or migrate all plugin_rest database tables idempotently.
 	 *
 	 * @return bool True on success, false if downgrade refused or table creation failed.
 	 */
@@ -161,7 +161,7 @@ final class Schema {
 	}
 
 	/**
-	 * Return true when plugin_api is marked enabled in plugin_config.
+	 * Return true when plugin_rest is marked enabled in plugin_config.
 	 *
 	 * @return bool
 	 */

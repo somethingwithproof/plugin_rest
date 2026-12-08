@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -18,8 +18,8 @@
  */
 
 /*
- * HTTP Front Controller for /plugins/api/api.php/v1/... (and web server rewrites
- * from /plugins/api/v1/... or /api/v1/...). Kept PHP 8.0 parseable so older
+ * HTTP Front Controller for /plugins/rest/api.php/v1/... (and web server rewrites
+ * from /plugins/rest/v1/... or /api/v1/...). Kept PHP 8.0 parseable so older
  * PHP runtimes return a clean JSON error rather than a parse fatal.
  */
 
@@ -27,9 +27,9 @@ $guest_account = true;
 
 chdir('../../');
 include('./include/global.php');
-include_once('./plugins/api/setup.php');
+include_once(__DIR__ . '/setup.php');
 
-if (!api_boot() || !api_plugin_is_enabled('api')) {
+if (!api_boot() || !api_plugin_is_enabled('rest')) {
 	http_response_code(503);
 	header('Content-Type: application/json; charset=utf-8');
 	header('X-Content-Type-Options: nosniff');

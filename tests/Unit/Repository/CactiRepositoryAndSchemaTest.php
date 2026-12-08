@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -48,6 +48,13 @@ final class CactiRepositoryAndSchemaTest extends TestCase {
 		];
 
 		eval('
+			function api_delete_graphs(&$ids, $delete_type) {}
+			function api_data_source_remove_multi($ids) {}
+			function remote_poller_up($poller_id) { return false; }
+			function api_device_remove($id) {
+				$GLOBALS["__db_calls"][] = ["device_remove", $id];
+				$GLOBALS["__db_next"]["row"] = [];
+			}
 			function db_fetch_assoc_prepared($sql, $params = [], $log = true, $db_conn = false) {
 				$GLOBALS["__db_calls"][] = ["assoc", $sql, $params];
 				return $GLOBALS["__db_next"]["assoc"];
@@ -94,6 +101,8 @@ final class CactiRepositoryAndSchemaTest extends TestCase {
 		$this->assertNotNull($repo->updateDevice(1, ['description' => 'SW2', 'disabled' => true, 'snmp_port' => 161]));
 		$this->assertNotNull($repo->setDeviceDisabled(1, true));
 		$this->assertTrue($repo->deleteDevice(1));
+		$this->assertContains(['device_remove', 1], $GLOBALS['__db_calls']);
+		$GLOBALS['__db_next']['row'] = ['id' => '1', 'enabled' => 'on'];
 
 		$this->assertCount(1, $repo->listGraphs(1, FilterParser::parse('title_cache : "Traffic"')));
 		$this->assertNotNull($repo->getGraph(10, 1));
@@ -102,7 +111,7 @@ final class CactiRepositoryAndSchemaTest extends TestCase {
 		$this->assertCount(1, $repo->listTrees());
 		$this->assertNotNull($repo->getTree(1));
 		$this->assertCount(1, $repo->listPlugins());
-		$this->assertNotNull($repo->getPlugin('api'));
+		$this->assertNotNull($repo->getPlugin('rest'));
 
 		// Token, operation, idempotency, rate limit, health, user/ACL paths.
 		$tokRow = [

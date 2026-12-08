@@ -4,8 +4,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -37,7 +37,7 @@ if (!isset($called_by_script_server)) {
 }
 
 /**
- * Collect and format plugin_api operational metrics for Cacti script_server.php.
+ * Collect and format plugin_rest operational metrics for Cacti script_server.php.
  *
  * Returns RRDtool unknown ("U") values for all fields on unsupported PHP or
  * database error rather than fabricating zeroes.

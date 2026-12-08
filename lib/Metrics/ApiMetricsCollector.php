@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -27,7 +27,7 @@ use Somethingwithproof\Api\Repository\ApiRepositoryInterface;
 
 /**
  * Secret-free operational telemetry collector emitting Cacti script-server
- * field:value output for self-graphing plugin_api state counters.
+ * field:value output for self-graphing plugin_rest state counters.
  */
 final class ApiMetricsCollector {
 	/**

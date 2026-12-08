@@ -3,8 +3,8 @@
  * SPDX-FileCopyrightText: 2026 Thomas Vincent <thomasvincent@gmail.com>
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * This file is part of plugin_api, a plugin for Cacti.
- * https://github.com/somethingwithproof/plugin_api
+ * This file is part of plugin_rest, a plugin for Cacti.
+ * https://github.com/somethingwithproof/plugin_rest
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms of the GNU General Public License as published by the Free
@@ -69,7 +69,7 @@ final class McpAbilities {
 
 		$registrar->register('api-get-status', [
 			'label'        => 'Get REST API status',
-			'description'  => 'Read plugin_api health metrics, enabled status, and registered extension collections without exposing tokens.',
+			'description'  => 'Read plugin_rest health metrics, enabled status, and registered extension collections without exposing tokens.',
 			'category'     => 'system',
 			'input_schema' => [
 				'type'                 => 'object',
@@ -259,7 +259,7 @@ final class McpAbilities {
 			/** @var mixed $realmId */
 			$realmId = db_fetch_cell_prepared(
 				'SELECT id FROM plugin_realms WHERE plugin = ? AND file = ?',
-				['api', $file]
+				['rest', $file]
 			);
 
 			if (is_numeric($realmId) && (int) $realmId > 0 && is_realm_allowed((int) $realmId + 100, $userId)) {
