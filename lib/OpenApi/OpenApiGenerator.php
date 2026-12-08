@@ -176,6 +176,17 @@ final class OpenApiGenerator {
 		$errRef     = self::ERROR_RESPONSE_REF;
 		$listParams = self::LIST_PARAMS;
 
+		$string = ['type' => 'string'];
+		$operationContent = ['application/json' => ['schema' => ['$ref' => '#/components/schemas/Operation']]];
+		$renderSchema = [
+			'type' => 'object',
+			'properties' => [
+				'graph' => $string, 'format' => $string, 'contentType' => $string, 'renderUrl' => $string,
+				'imageData' => ['type' => 'string', 'contentEncoding' => 'base64', 'description' => 'Present when includeImage is true.'],
+			],
+		];
+		$renderResponse = ['description' => 'Render metadata', 'content' => ['application/json' => ['schema' => $renderSchema]]];
+
 		$paths = [
 			'/v1/openapi.json' => [
 				'get' => [
@@ -214,10 +225,10 @@ final class OpenApiGenerator {
 				'post' => ['summary' => 'Disable device (AIP-136)', 'responses' => ['200' => ['description' => 'Disabled device'], 'default' => $errRef]],
 			],
 			'/v1/devices/{device}:reindex' => [
-				'post' => ['summary' => 'Queue device reindex LRO (AIP-136 / AIP-151)', 'responses' => ['202' => ['description' => 'Long-Running Operation'], 'default' => $errRef]],
+				'post' => ['summary' => 'Queue device reindex LRO (AIP-136 / AIP-151)', 'responses' => ['202' => ['description' => 'Long-Running Operation', 'content' => $operationContent], 'default' => $errRef]],
 			],
 			'/v1/devices/{device}:poll' => [
-				'post' => ['summary' => 'Queue device poll LRO (AIP-136 / AIP-151)', 'responses' => ['202' => ['description' => 'Long-Running Operation'], 'default' => $errRef]],
+				'post' => ['summary' => 'Queue device poll LRO (AIP-136 / AIP-151)', 'responses' => ['202' => ['description' => 'Long-Running Operation', 'content' => $operationContent], 'default' => $errRef]],
 			],
 			'/v1/devices/{device}/graphs' => [
 				'get' => ['summary' => 'List graphs for a device', 'parameters' => $listParams, 'responses' => ['200' => ['description' => 'Graph list'], 'default' => $errRef]],
@@ -226,7 +237,7 @@ final class OpenApiGenerator {
 				'get' => ['summary' => 'Get device graph', 'responses' => ['200' => ['description' => 'Graph resource'], 'default' => $errRef]],
 			],
 			'/v1/devices/{device}/graphs/{graph}:render' => [
-				'post' => ['summary' => 'Get graph render metadata (PNG/SVG)', 'responses' => ['200' => ['description' => 'Render metadata'], 'default' => $errRef]],
+				'post' => ['summary' => 'Render a graph as PNG or SVG', 'responses' => ['200' => $renderResponse, 'default' => $errRef]],
 			],
 			'/v1/graphs' => [
 				'get' => ['summary' => 'List graphs', 'parameters' => $listParams, 'responses' => ['200' => ['description' => 'Graph list'], 'default' => $errRef]],
@@ -235,7 +246,7 @@ final class OpenApiGenerator {
 				'get' => ['summary' => 'Get graph', 'responses' => ['200' => ['description' => 'Graph resource'], 'default' => $errRef]],
 			],
 			'/v1/graphs/{graph}:render' => [
-				'post' => ['summary' => 'Get graph render metadata (PNG/SVG)', 'responses' => ['200' => ['description' => 'Render metadata'], 'default' => $errRef]],
+				'post' => ['summary' => 'Render a graph as PNG or SVG', 'responses' => ['200' => $renderResponse, 'default' => $errRef]],
 			],
 			'/v1/dataSources' => [
 				'get' => ['summary' => 'List data sources', 'parameters' => $listParams, 'responses' => ['200' => ['description' => 'Data source list'], 'default' => $errRef]],
@@ -259,11 +270,11 @@ final class OpenApiGenerator {
 				'get' => ['summary' => 'List Long-Running Operations (AIP-151)', 'parameters' => $listParams, 'responses' => ['200' => ['description' => 'Operation list'], 'default' => $errRef]],
 			],
 			'/v1/operations/{operation}' => [
-				'get'    => ['summary' => 'Get Long-Running Operation', 'responses' => ['200' => ['description' => 'Operation resource'], 'default' => $errRef]],
+				'get'    => ['summary' => 'Get Long-Running Operation', 'responses' => ['200' => ['description' => 'Operation resource', 'content' => $operationContent], 'default' => $errRef]],
 				'delete' => ['summary' => 'Delete Long-Running Operation', 'responses' => ['204' => ['description' => 'Deleted'], 'default' => $errRef]],
 			],
 			'/v1/operations/{operation}:cancel' => [
-				'post' => ['summary' => 'Cancel Long-Running Operation (AIP-151)', 'responses' => ['200' => ['description' => 'Cancelled operation'], 'default' => $errRef]],
+				'post' => ['summary' => 'Cancel Long-Running Operation (AIP-151)', 'responses' => ['200' => ['description' => 'Cancelled operation', 'content' => $operationContent], 'default' => $errRef]],
 			],
 			'/v1/tokens' => [
 				'get'  => ['summary' => 'List Application Password tokens', 'parameters' => $listParams, 'responses' => ['200' => ['description' => 'Token list'], 'default' => $errRef]],
@@ -277,7 +288,6 @@ final class OpenApiGenerator {
 				'post' => ['summary' => 'Revoke Application Password token', 'responses' => ['200' => ['description' => 'Revoked token'], 'default' => $errRef]],
 			],
 		];
-		$string = ['type' => 'string'];
 		$integer = ['type' => 'integer'];
 		$siteFields = array_fill_keys(['city', 'state', 'country', 'timezone', 'alternate_id', 'notes'], $string);
 		$siteFields['display_name'] = ['type' => 'string', 'minLength' => 1, 'maxLength' => 100];
@@ -311,25 +321,11 @@ final class OpenApiGenerator {
 		], ['display_name']);
 
 		foreach (['/v1/graphs/{graph}:render', '/v1/devices/{device}/graphs/{graph}:render'] as $render) {
-			$paths[$render]['post']['summary'] = 'Render a graph as PNG or SVG';
 			$paths[$render]['post']['requestBody'] = self::jsonBody([
 				'format' => ['type' => 'string', 'enum' => ['png', 'svg'], 'default' => 'png'],
 				'includeImage' => ['type' => 'boolean', 'default' => false],
 			], [], false);
-			$paths[$render]['post']['responses']['200']['content']['application/json']['schema'] = [
-				'type' => 'object',
-				'properties' => [
-					'graph' => $string, 'format' => $string, 'contentType' => $string, 'renderUrl' => $string,
-					'imageData' => ['type' => 'string', 'contentEncoding' => 'base64', 'description' => 'Present when includeImage is true.'],
-				],
-			];
 		}
-		$operation = ['schema' => ['$ref' => '#/components/schemas/Operation']];
-		foreach (['poll', 'reindex'] as $action) {
-			$paths['/v1/devices/{device}:' . $action]['post']['responses']['202']['content']['application/json'] = $operation;
-		}
-		$paths['/v1/operations/{operation}']['get']['responses']['200']['content']['application/json'] = $operation;
-		$paths['/v1/operations/{operation}:cancel']['post']['responses']['200']['content']['application/json'] = $operation;
 		foreach ($paths as $path => &$item) {
 			if (isset($item['get']) && str_ends_with($path, '}')) {
 				$item['get']['parameters'][] = ['name' => 'read_mask', 'in' => 'query', 'schema' => $string];
