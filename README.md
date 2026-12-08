@@ -19,7 +19,7 @@ Cacti 1.2 ships a web console and CLI scripts, but automation tools such as Terr
 
 ### Read-only MCP tools
 
-The REST candidate implements 38 HTTP operations across 29 paths, including OpenAPI
+REST v0.1.0 implements 38 HTTP operations across 29 paths, including OpenAPI
 discovery. With the MCP plugin enabled, administrators can expose 23 read-only
 tools through **Management > MCP > Abilities**. MCP clients use their MCP personal
 token. Direct REST clients use a REST application password or an authenticated
@@ -91,7 +91,14 @@ For clients using the old URL, configure an internal web-server rewrite from
 method, query string, body and Authorization header. Update cron entries and custom Cacti Data Input Methods that call the plugin CLI or `scripts/ss_api_stats.php`. Update any existing
 `/api/v1/` rewrites to point at the new front controller.
 
-1. Place this directory at `<cacti>/plugins/rest`.
+1. Download [rest.tar.gz](https://github.com/somethingwithproof/plugin_rest/releases/download/v0.1.0/rest.tar.gz) and [SHA256SUMS](https://github.com/somethingwithproof/plugin_rest/releases/download/v0.1.0/SHA256SUMS) from the [v0.1.0 release](https://github.com/somethingwithproof/plugin_rest/releases/tag/v0.1.0) into the same directory. From that directory, verify the checksum and extract the plugin into your Cacti installation.
+
+   ```bash
+   sha256sum -c SHA256SUMS && tar -xzf rest.tar.gz -C /path/to/cacti/plugins
+   ```
+
+   The archive creates `plugins/rest/`. Run the remaining commands from the Cacti root.
+
 2. Install and enable the plugin via Cacti CLI or Console:
 
 ```bash
