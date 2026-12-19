@@ -21,7 +21,6 @@ declare(strict_types=1);
 
 namespace Somethingwithproof\Api\Tests\Unit\Integration;
 
-use PHPUnit\Framework\TestCase;
 use Somethingwithproof\Api\Aip\OperationManager;
 use Somethingwithproof\Api\Auth\TokenService;
 use Somethingwithproof\Api\Cli\CliRunner;
@@ -42,13 +41,38 @@ use Somethingwithproof\Api\Ui\PagesRenderer;
  * Unit tests for ecosystem integrations (CasC, Doctor, MCP Abilities),
  * CLI commands, Console UI renderer, Settings, Pages, Log, and setup.php helpers.
  */
-final class EcosystemAndCliTest extends TestCase {
-	/**
-	 * Verify CascProvider exports declarative config only (zero secrets), validates, plans, and applies.
-	 *
-	 * @return void
-	 */
-	public function testCascProviderExportValidatePlanApply(): void {
+
+function wm_test_ecosystem_and_cli_test_assertSchemaClosedAndBounded(array $schema, string $path) {
+		$type = is_array($schema['type'] ?? null) ? ($schema['type'][0] ?? null) : ($schema['type'] ?? null);
+
+		if ($type === 'object') {
+			expect($schema)->toHaveKey('properties');
+			expect($schema['additionalProperties'] ?? null)->toBeFalse();
+			$props = is_array($schema['properties']) ? $schema['properties'] : (array) $schema['properties'];
+
+			foreach ((array) ($schema['required'] ?? []) as $req) {
+				expect($props)->toHaveKey((string) $req);
+			}
+
+			foreach ($props as $k => $prop) {
+				if (is_array($prop)) {
+					wm_test_ecosystem_and_cli_test_assertSchemaClosedAndBounded($prop, $path . '.' . $k);
+				}
+			}
+		}
+
+		if ($type === 'array') {
+			expect($schema)->toHaveKey('items');
+			expect($schema)->toHaveKey('maxItems');
+			expect($schema['maxItems'])->toBeInt();
+
+			if (is_array($schema['items'])) {
+				wm_test_ecosystem_and_cli_test_assertSchemaClosedAndBounded($schema['items'], $path . '[]');
+			}
+		}
+	}
+
+it('casc provider export validate plan apply', function () {
 		$stored   = [];
 		$settings = new Settings(rateLimitPerMin: 120, corsOrigins: ['https://ops.example.com']);
 		$desc     = CascProvider::descriptor(
@@ -59,10 +83,10 @@ final class EcosystemAndCliTest extends TestCase {
 		);
 
 		$exported = ($desc['export'])([]);
-		$this->assertSame(120, $exported['api_rate_limit_per_min']);
-		$this->assertArrayNotHasKey('tokens', $exported);
+		expect($exported['api_rate_limit_per_min'])->toBe(120);
+		expect($exported)->not->toHaveKey('tokens');
 
-		$this->assertSame([], ($desc['validate'])(['api_rate_limit_per_min' => 240, 'api_require_tls' => true, 'api_trusted_proxies' => ['10.0.0.0/8', '2001:db8::/32']]));
+		expect(($desc['validate'])(['api_rate_limit_per_min' => 240, 'api_require_tls' => true, 'api_trusted_proxies' => ['10.0.0.0/8', '2001:db8::/32']]))->toBe([]);
 		$badErrors = ($desc['validate'])([
 			'unknown_key'                => 1,
 			'api_rate_limit_per_min'     => 0,
@@ -72,22 +96,22 @@ final class EcosystemAndCliTest extends TestCase {
 			'api_cors_allow_credentials' => true,
 			'api_trusted_proxies'        => ['not-a-cidr'],
 		]);
-		$this->assertCount(6, $badErrors);
+		expect($badErrors)->toHaveCount(6);
 
 		$plan = ($desc['plan'])(['api_rate_limit_per_min' => 300, 'api_require_tls' => true], []);
-		$this->assertCount(2, $plan);
+		expect($plan)->toHaveCount(2);
 
 		$apply = ($desc['apply'])(['api_rate_limit_per_min' => 300, 'api_require_tls' => true, 'api_cors_origins' => ['https://a.example']], 'hash123', []);
-		$this->assertTrue($apply['ok']);
-		$this->assertSame('300', $stored['api_rate_limit_per_min']);
-		$this->assertSame('on', $stored['api_require_tls']);
-		$this->assertSame('https://a.example', $stored['api_cors_origins']);
+		expect($apply['ok'])->toBeTrue();
+		expect($stored['api_rate_limit_per_min'])->toBe('300');
+		expect($stored['api_require_tls'])->toBe('on');
+		expect($stored['api_cors_origins'])->toBe('https://a.example');
 
 		// Register into both array registrar and object registrar cleanly.
 		$arrReg = CascProvider::register([], static fn (): Settings => $settings, static function (array $v): void {
 		});
-		$this->assertIsArray($arrReg);
-		$this->assertArrayHasKey('api', $arrReg);
+		expect($arrReg)->toBeArray();
+		expect($arrReg)->toHaveKey('api');
 
 		$captured = null;
 		$objReg   = new class ($captured) {
@@ -106,16 +130,11 @@ final class EcosystemAndCliTest extends TestCase {
 		};
 		CascProvider::register($objReg, static fn (): Settings => $settings, static function (array $v): void {
 		});
-		$this->assertIsArray($captured);
-		$this->assertSame('api', $captured['slug']);
-	}
+		expect($captured)->toBeArray();
+		expect($captured['slug'])->toBe('api');
+	});
 
-	/**
-	 * Verify DoctorChecks report canonical list/run descriptors for healthy and degraded states.
-	 *
-	 * @return void
-	 */
-	public function testDoctorChecksOkAndWarningStates(): void {
+it('doctor checks ok and warning states', function () {
 		$repo     = InMemoryApiRepository::withDefaultFixtures();
 		$registry = new ResourceRegistry();
 		$now      = 1700005000;
@@ -144,18 +163,18 @@ final class EcosystemAndCliTest extends TestCase {
 			static fn (): int => $now,
 			['mode' => 'list', 'plugin' => 'rest']
 		);
-		$this->assertSame(0, $factoryCalls);
-		$this->assertCount(4, $listChecks);
+		expect($factoryCalls)->toBe(0);
+		expect($listChecks)->toHaveCount(4);
 
 		foreach ($listChecks as $check) {
-			$this->assertStringStartsWith('api.', $check['id']);
-			$this->assertSame('rest', $check['plugin']);
-			$this->assertSame('API', $check['category']);
-			$this->assertSame('info', $check['status']);
-			$this->assertNotSame('', $check['title']);
-			$this->assertNotSame('', $check['message']);
-			$this->assertArrayHasKey('details', $check);
-			$this->assertArrayHasKey('remediation', $check);
+			expect($check['id'])->toStartWith('api.');
+			expect($check['plugin'])->toBe('rest');
+			expect($check['category'])->toBe('API');
+			expect($check['status'])->toBe('info');
+			expect($check['title'])->not->toBe('');
+			expect($check['message'])->not->toBe('');
+			expect($check)->toHaveKey('details');
+			expect($check)->toHaveKey('remediation');
 		}
 
 		// mode=run evaluates checks directly and returns ok|warn|fail|info statuses.
@@ -166,25 +185,25 @@ final class EcosystemAndCliTest extends TestCase {
 			static fn (): int => $now,
 			['mode' => 'run', 'plugin' => 'rest']
 		);
-		$this->assertCount(4, $checks);
+		expect($checks)->toHaveCount(4);
 
 		$byId = [];
 
 		foreach ($checks as $check) {
-			$this->assertStringStartsWith('api.', $check['id']);
-			$this->assertSame('rest', $check['plugin']);
-			$this->assertContains($check['status'], ['ok', 'warn', 'fail', 'info']);
-			$this->assertNotSame('', $check['title']);
-			$this->assertNotSame('', $check['message']);
+			expect($check['id'])->toStartWith('api.');
+			expect($check['plugin'])->toBe('rest');
+			expect(['ok', 'warn', 'fail', 'info'])->toContain($check['status']);
+			expect($check['title'])->not->toBe('');
+			expect($check['message'])->not->toBe('');
 			$byId[$check['id']] = $check;
 		}
 
-		$this->assertSame('ok', $byId['api.token_hygiene']['status']);
-		$this->assertSame('warn', $byId['api.stuck_operations']['status']);
-		$this->assertNotSame('', $byId['api.stuck_operations']['remediation']);
-		$this->assertSame('ok', $byId['api.rate_limit_table']['status']);
-		$this->assertSame('warn', $byId['api.security_posture']['status']);
-		$this->assertNotSame('', $byId['api.security_posture']['remediation']);
+		expect($byId['api.token_hygiene']['status'])->toBe('ok');
+		expect($byId['api.stuck_operations']['status'])->toBe('warn');
+		expect($byId['api.stuck_operations']['remediation'])->not->toBe('');
+		expect($byId['api.rate_limit_table']['status'])->toBe('ok');
+		expect($byId['api.security_posture']['status'])->toBe('warn');
+		expect($byId['api.security_posture']['remediation'])->not->toBe('');
 
 		// With requireTls=true and no faults, security posture check reports ok.
 		$okChecks = DoctorChecks::build(
@@ -193,8 +212,8 @@ final class EcosystemAndCliTest extends TestCase {
 			static fn (): ResourceRegistry => new ResourceRegistry(),
 			static fn (): int => $now
 		);
-		$this->assertSame('ok', $okChecks[3]['status']);
-		$this->assertStringContainsString('TLS enforcement active', $okChecks[3]['message']);
+		expect($okChecks[3]['status'])->toBe('ok');
+		expect($okChecks[3]['message'])->toContain('TLS enforcement active');
 
 		// With enabled=false and requireTls=false, message must not claim TLS enforcement is active.
 		$disabledChecks = DoctorChecks::build(
@@ -203,17 +222,12 @@ final class EcosystemAndCliTest extends TestCase {
 			static fn (): ResourceRegistry => new ResourceRegistry(),
 			static fn (): int => $now
 		);
-		$this->assertSame('ok', $disabledChecks[3]['status']);
-		$this->assertFalse($disabledChecks[3]['details']['require_tls']);
-		$this->assertStringNotContainsString('TLS enforcement active', $disabledChecks[3]['message']);
-	}
+		expect($disabledChecks[3]['status'])->toBe('ok');
+		expect($disabledChecks[3]['details']['require_tls'])->toBeFalse();
+		expect($disabledChecks[3]['message'])->not->toContain('TLS enforcement active');
+	});
 
-	/**
-	 * Verify McpAbilities registers rest-get-status, rest-list-operations, and rest-get-openapi cleanly.
-	 *
-	 * @return void
-	 */
-	public function testMcpAbilitiesRegistrationAndExecution(): void {
+it('mcp abilities registration and execution', function () {
 		$repo     = InMemoryApiRepository::withDefaultFixtures();
 		$registry = new ResourceRegistry();
 		$opMgr    = new OperationManager($repo);
@@ -250,142 +264,95 @@ final class EcosystemAndCliTest extends TestCase {
 			static fn (): string => str_repeat('t', 32)
 		);
 
-		$this->assertCount(23, $registered);
+		expect($registered)->toHaveCount(23);
 		foreach (['devices' => 'device', 'sites' => 'site', 'pollers' => 'poller', 'graphs' => 'graph', 'data-sources' => 'data-source', 'trees' => 'tree', 'plugins' => 'plugin'] as $plural => $singular) {
 			$listed = ($registered['rest-list-' . $plural]['execute'])(1, new \stdClass());
 			$rows = $listed[$plural === 'data-sources' ? 'dataSources' : $plural];
-			$this->assertNotEmpty($rows);
+			expect($rows)->not->toBeEmpty();
 			$row = ($registered['rest-get-' . $singular]['execute'])(1, (object) ['id' => (string) $rows[0]['id']]);
-			$this->assertSame($rows[0], $row);
+			expect($row)->toBe($rows[0]);
 		}
-		$this->assertFalse(($registered['rest-list-sites']['permission'])(2));
-		$this->assertFalse(($registered['rest-list-devices']['permission'])(3));
+		expect(($registered['rest-list-sites']['permission'])(2))->toBeFalse();
+		expect(($registered['rest-list-devices']['permission'])(3))->toBeFalse();
 		$repo->deniedGraphs[2] = [10];
-		$this->assertSame([], ($registered['rest-list-graphs']['execute'])(2, (object) ['device' => 1])['graphs']);
-		$this->assertSame('devices/1/graphs/10', ($registered['rest-get-graph']['execute'])(1, (object) ['device' => 1, 'id' => '10'])['name']);
+		expect(($registered['rest-list-graphs']['execute'])(2, (object) ['device' => 1])['graphs'])->toBe([]);
+		expect(($registered['rest-get-graph']['execute'])(1, (object) ['device' => 1, 'id' => '10'])['name'])->toBe('devices/1/graphs/10');
 		$repo->createSite(['name' => 'Second']);
 		$first = ($registered['rest-list-sites']['execute'])(1, (object) ['page_size' => 1, 'read_mask' => 'id']);
 		$second = ($registered['rest-list-sites']['execute'])(1, (object) ['page_size' => 1, 'page_token' => $first['nextPageToken'], 'read_mask' => 'id']);
-		$this->assertSame([['id' => 1]], $first['sites']);
-		$this->assertSame([['id' => 2]], $second['sites']);
+		expect($first['sites'])->toBe([['id' => 1]]);
+		expect($second['sites'])->toBe([['id' => 2]]);
 
 		// Recursively verify every object schema is closed and every array schema declares items + maxItems.
 		foreach ($registered as $abilityId => $spec) {
 			foreach (['input_schema', 'output_schema'] as $schemaKey) {
 				$schema = $spec[$schemaKey] ?? [];
-				$this->assertIsArray($schema);
-				$this->assertSchemaClosedAndBounded($schema, $abilityId . '.' . $schemaKey);
+				expect($schema)->toBeArray();
+				wm_test_ecosystem_and_cli_test_assertSchemaClosedAndBounded($schema, $abilityId . '.' . $schemaKey);
 			}
 		}
 
-		$this->assertSame(256, $registered['rest-get-status']['output_schema']['properties']['extensionCollections']['maxItems']);
+		expect($registered['rest-get-status']['output_schema']['properties']['extensionCollections']['maxItems'])->toBe(256);
 
 		$status = ($registered['rest-get-status']['execute'])(1, new \stdClass());
-		$this->assertTrue($status['enabled']);
-		$this->assertSame(1, $status['pendingOperations']);
+		expect($status['enabled'])->toBeTrue();
+		expect($status['pendingOperations'])->toBe(1);
 
 		$ops = ($registered['rest-list-operations']['execute'])(1, new \stdClass());
-		$this->assertSame(2, $ops['totalSize']);
-		$this->assertCount(2, $ops['operations']);
-		$this->assertSame('device.poll', json_decode($ops['operations'][0]['metadataJson'], true)['operationType']);
-		$this->assertArrayHasKey('errorJson', $ops['operations'][1]);
-		$this->assertSame('CANCELLED', json_decode($ops['operations'][1]['errorJson'], true)['status']);
+		expect($ops['totalSize'])->toBe(2);
+		expect($ops['operations'])->toHaveCount(2);
+		expect(json_decode($ops['operations'][0]['metadataJson'], true)['operationType'])->toBe('device.poll');
+		expect($ops['operations'][1])->toHaveKey('errorJson');
+		expect(json_decode($ops['operations'][1]['errorJson'], true)['status'])->toBe('CANCELLED');
 
 		$openapi = ($registered['rest-get-openapi']['execute'])(1, new \stdClass());
-		$this->assertSame('3.1.0', $openapi['openapi']);
-		$this->assertGreaterThan(15, $openapi['pathCount']);
-	}
+		expect($openapi['openapi'])->toBe('3.1.0');
+		expect($openapi['pathCount'])->toBeGreaterThan(15);
+	});
 
-	/**
-	 * Recursively verify every JSON schema object is closed and every array declares items and maxItems.
-	 *
-	 * @param array<string, mixed> $schema Schema node.
-	 * @param string               $path   Context path for assertion messages.
-	 * @return void
-	 */
-	private function assertSchemaClosedAndBounded(array $schema, string $path): void {
-		$type = is_array($schema['type'] ?? null) ? ($schema['type'][0] ?? null) : ($schema['type'] ?? null);
-
-		if ($type === 'object') {
-			$this->assertArrayHasKey('properties', $schema, $path . ' missing properties');
-			$this->assertFalse($schema['additionalProperties'] ?? null, $path . ' must set additionalProperties=false');
-			$props = is_array($schema['properties']) ? $schema['properties'] : (array) $schema['properties'];
-
-			foreach ((array) ($schema['required'] ?? []) as $req) {
-				$this->assertArrayHasKey((string) $req, $props, $path . ' required field missing from properties: ' . (string) $req);
-			}
-
-			foreach ($props as $k => $prop) {
-				if (is_array($prop)) {
-					$this->assertSchemaClosedAndBounded($prop, $path . '.' . $k);
-				}
-			}
-		}
-
-		if ($type === 'array') {
-			$this->assertArrayHasKey('items', $schema, $path . ' missing items');
-			$this->assertArrayHasKey('maxItems', $schema, $path . ' missing maxItems');
-			$this->assertIsInt($schema['maxItems'], $path . ' maxItems must be int');
-
-			if (is_array($schema['items'])) {
-				$this->assertSchemaClosedAndBounded($schema['items'], $path . '[]');
-			}
-		}
-	}
-
-	/**
-	 * Verify CliRunner executes all subcommands and validates invalid arguments.
-	 *
-	 * @return void
-	 */
-	public function testCliRunnerCommands(): void {
+it('cli runner commands', function () {
 		$repo   = InMemoryApiRepository::withDefaultFixtures();
 		$runner = new CliRunner($repo, new Settings(), new ResourceRegistry(), '0.1.0');
 		$now    = 1700000000;
 
 		$help = $runner->run(['--help'], $now);
-		$this->assertSame(0, $help['exitCode']);
-		$this->assertStringContainsString('token-create', $help['stdout']);
+		expect($help['exitCode'])->toBe(0);
+		expect($help['stdout'])->toContain('token-create');
 
 		$health = $runner->run(['health'], $now);
-		$this->assertSame(0, $health['exitCode']);
-		$this->assertStringContainsString('"status": "ok"', $health['stdout']);
+		expect($health['exitCode'])->toBe(0);
+		expect($health['stdout'])->toContain('"status": "ok"');
 
 		$spec = $runner->run(['openapi'], $now);
-		$this->assertSame(0, $spec['exitCode']);
-		$this->assertStringContainsString('"openapi": "3.1.0"', $spec['stdout']);
+		expect($spec['exitCode'])->toBe(0);
+		expect($spec['stdout'])->toContain('"openapi": "3.1.0"');
 
 		$created = $runner->run(['token-create', '--user-id=1', '--name=cli-bot', '--scopes=read,write', '--ttl-days=30'], $now);
-		$this->assertSame(0, $created['exitCode']);
+		expect($created['exitCode'])->toBe(0);
 		$decoded = json_decode($created['stdout'], true, 16, JSON_THROW_ON_ERROR);
-		$this->assertIsArray($decoded);
+		expect($decoded)->toBeArray();
 		$tokenId = (string) ($decoded['id'] ?? '');
-		$this->assertStringStartsWith('cacti_pat_', (string) ($decoded['plainTextToken'] ?? ''));
+		expect((string) ($decoded['plainTextToken'] ?? ''))->toStartWith('cacti_pat_');
 
 		$list = $runner->run(['token-list', '--user-id=1'], $now);
-		$this->assertSame(0, $list['exitCode']);
-		$this->assertStringContainsString($tokenId, $list['stdout']);
+		expect($list['exitCode'])->toBe(0);
+		expect($list['stdout'])->toContain($tokenId);
 
 		$revoked = $runner->run(['token-revoke', '--id=' . $tokenId], $now + 5);
-		$this->assertSame(0, $revoked['exitCode']);
-		$this->assertStringContainsString('"revoked": true', $revoked['stdout']);
+		expect($revoked['exitCode'])->toBe(0);
+		expect($revoked['stdout'])->toContain('"revoked": true');
 
 		$ops = $runner->run(['operations'], $now);
-		$this->assertSame(0, $ops['exitCode']);
+		expect($ops['exitCode'])->toBe(0);
 
 		$unknown = $runner->run(['bogus'], $now);
-		$this->assertSame(2, $unknown['exitCode']);
+		expect($unknown['exitCode'])->toBe(2);
 
 		$badUser = $runner->run(['token-create', '--user-id=999', '--name=x'], $now);
-		$this->assertSame(2, $badUser['exitCode']);
-	}
+		expect($badUser['exitCode'])->toBe(2);
+	});
 
-	/**
-	 * Verify PagesRenderer escapes untrusted content and Settings/Pages/Log/Schema/setup.php work cleanly.
-	 *
-	 * @return void
-	 */
-	public function testUiRendererSettingsPagesLogAndSetupHelpers(): void {
+it('ui renderer settings pages log and setup helpers', function () {
 		$ext = new ExtensionResourceDescriptor(
 			'demo',
 			'demoItems',
@@ -396,24 +363,24 @@ final class EcosystemAndCliTest extends TestCase {
 			['list' => static fn (): array => []]
 		);
 		$overview = PagesRenderer::renderOverview(new Settings(), ['active_tokens' => 2, 'pending_operations' => 1], [$ext], [['plugin' => 'bad', 'reason' => '<script>x</script>']], 25);
-		$this->assertStringContainsString('/v1/demoItems', $overview);
-		$this->assertStringNotContainsString('<script>x</script>', $overview);
-		$this->assertStringContainsString('&lt;script&gt;x&lt;/script&gt;', $overview);
+		expect($overview)->toContain('/v1/demoItems');
+		expect($overview)->not->toContain('<script>x</script>');
+		expect($overview)->toContain('&lt;script&gt;x&lt;/script&gt;');
 
 		$repo = InMemoryApiRepository::withDefaultFixtures();
 		$tok  = (new TokenService($repo))->create(1, '<b>XSS</b>', ['read'], null, [], 1700000000);
 		$html = PagesRenderer::renderTokensTable([$tok['resource']], $tok['token'], 'csrf-123');
-		$this->assertStringContainsString('&lt;b&gt;XSS&lt;/b&gt;', $html);
-		$this->assertStringContainsString($tok['token'], $html);
+		expect($html)->toContain('&lt;b&gt;XSS&lt;/b&gt;');
+		expect($html)->toContain($tok['token']);
 
 		$op     = (new OperationManager($repo))->create(1, 'device.poll', 'devices/1', [], 1700000000);
 		$opHtml = PagesRenderer::renderOperationsTable([$op], 'csrf-123');
-		$this->assertStringContainsString('devices/1', $opHtml);
+		expect($opHtml)->toContain('devices/1');
 
-		$this->assertCount(3, Pages::realms());
-		$this->assertCount(3, Pages::menu());
-		$this->assertCount(3, Pages::navigation());
-		$this->assertContains('plugins.php', Pages::upgradeTriggers());
+		expect(Pages::realms())->toHaveCount(3);
+		expect(Pages::menu())->toHaveCount(3);
+		expect(Pages::navigation())->toHaveCount(3);
+		expect(Pages::upgradeTriggers())->toContain('plugins.php');
 
 		$settings = Settings::fromRow([
 			'api_enabled'                 => 'on',
@@ -426,34 +393,33 @@ final class EcosystemAndCliTest extends TestCase {
 			'api_enable_yaml_negotiation' => 'on',
 			'api_uninstall_keep_tables'   => 'on',
 		]);
-		$this->assertSame(250, $settings->rateLimitPerMin);
-		$this->assertSame(['https://a.example', 'https://b.example'], $settings->corsOrigins);
-		$this->assertTrue($settings->requireTls);
-		$this->assertTrue($settings->enabled);
-		$this->assertTrue(Settings::fromRow([])->enabled);
-		$this->assertFalse(Settings::fromRow(['api_enabled' => ''])->enabled);
-		$this->assertFalse(Settings::fromRow(['api_enabled' => false])->enabled);
-		$this->assertSame(['10.0.0.0/8'], Settings::fromRow(['api_trusted_proxies' => "10.0.0.0/8\ninvalid\n10.0.0.1/abc"])->trustedProxies);
-		$this->assertCount(11, Settings::form());
+		expect($settings->rateLimitPerMin)->toBe(250);
+		expect($settings->corsOrigins)->toBe(['https://a.example', 'https://b.example']);
+		expect($settings->requireTls)->toBeTrue();
+		expect($settings->enabled)->toBeTrue();
+		expect(Settings::fromRow([])->enabled)->toBeTrue();
+		expect(Settings::fromRow(['api_enabled' => ''])->enabled)->toBeFalse();
+		expect(Settings::fromRow(['api_enabled' => false])->enabled)->toBeFalse();
+		expect(Settings::fromRow(['api_trusted_proxies' => "10.0.0.0/8\ninvalid\n10.0.0.1/abc"])->trustedProxies)->toBe(['10.0.0.0/8']);
+		expect(Settings::form())->toHaveCount(11);
 
-		$this->assertCount(4, Schema::tables());
-		$this->assertTrue(api_php_supported());
-		$this->assertSame('rest', plugin_rest_version()['name']);
+		expect(Schema::tables())->toHaveCount(4);
+		expect(api_php_supported())->toBeTrue();
+		expect(plugin_rest_version()['name'])->toBe('rest');
 
 		Log::info('unit info');
 		Log::warning('unit warn');
 		Log::error('unit err');
-		$this->assertNotEmpty($GLOBALS['__api_log']);
+		expect($GLOBALS['__api_log'])->not->toBeEmpty();
 
-		$this->assertSame('/v1/devices/1', Request::extractApiPath(['REQUEST_URI' => '/plugins/rest/api.php/v1/devices/1?foo=bar']));
-		$this->assertSame('/v1/devices/1', Request::extractApiPath(['REQUEST_URI' => '/plugins/api/api.php/v1/devices/1?foo=bar']));
+		expect(Request::extractApiPath(['REQUEST_URI' => '/plugins/rest/api.php/v1/devices/1?foo=bar']))->toBe('/v1/devices/1');
+		expect(Request::extractApiPath(['REQUEST_URI' => '/plugins/api/api.php/v1/devices/1?foo=bar']))->toBe('/v1/devices/1');
 		foreach (['/cacti/plugins/api/api.php', '/cacti/plugins/rest/api.php', '/cacti/api'] as $prefix) {
-			$this->assertSame('/v1/devices/1', Request::extractApiPath([
+			expect(Request::extractApiPath([
 				'SCRIPT_NAME' => '/cacti/plugins/rest/api.php',
 				'REQUEST_URI' => $prefix . '/v1/devices/1?foo=bar',
-			]));
+			]))->toBe('/v1/devices/1');
 		}
-		$this->assertSame('/v1/sites', Request::extractApiPath(['REQUEST_URI' => '/api/v1/sites']));
-		$this->assertSame('/v1/trees', Request::extractApiPath(['PATH_INFO' => '/v1/trees']));
-	}
-}
+		expect(Request::extractApiPath(['REQUEST_URI' => '/api/v1/sites']))->toBe('/v1/sites');
+		expect(Request::extractApiPath(['PATH_INFO' => '/v1/trees']))->toBe('/v1/trees');
+	});

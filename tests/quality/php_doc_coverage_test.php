@@ -21,20 +21,33 @@ declare(strict_types=1);
 
 namespace Somethingwithproof\Api\Tests\Quality;
 
-use PHPUnit\Framework\TestCase;
-
 /**
  * Enforces 100% PHPDoc coverage across every PHP class, interface, trait, enum,
  * constant, property, method, and top-level function in lib/ and setup.php, and
  * verifies zero hard PHP imports of sibling plugins.
  */
-final class PhpDocCoverageTest extends TestCase {
-	/**
-	 * Verify every declared PHP symbol in lib/ and setup.php carries a PHPDoc block.
-	 *
-	 * @return void
-	 */
-	public function testAllSymbolsHavePhpDoc(): void {
+
+function wm_test_php_doc_coverage_test_nextIdentifier(array $tokens, int $start) {
+		$count = count($tokens);
+
+		for ($i = $start; $i < $count; $i++) {
+			$t = $tokens[$i];
+
+			if ($t->id === T_WHITESPACE || $t->id === T_COMMENT || $t->text === '&') {
+				continue;
+			}
+
+			if ($t->id === T_STRING) {
+				return $t->text;
+			}
+
+			return null;
+		}
+
+		return null;
+	}
+
+it('all symbols have php doc', function () {
 		$root  = dirname(__DIR__, 2);
 		$files = [
 			$root . '/setup.php',
@@ -54,7 +67,7 @@ final class PhpDocCoverageTest extends TestCase {
 
 		foreach ($files as $path) {
 			$source = file_get_contents($path);
-			$this->assertIsString($source);
+			expect($source)->toBeString();
 			$rel    = str_replace($root . '/', '', $path);
 			$tokens = \PhpToken::tokenize($source);
 			$count  = count($tokens);
@@ -130,7 +143,7 @@ final class PhpDocCoverageTest extends TestCase {
 
 				// Class, interface, trait, or enum declaration.
 				if (in_array($tok->id, [T_CLASS, T_INTERFACE, T_TRAIT, T_ENUM], true)) {
-					$name = $this->nextIdentifier($tokens, $i + 1);
+					$name = wm_test_php_doc_coverage_test_nextIdentifier($tokens, $i + 1);
 
 					if ($name !== null) {
 						if ($pendingDoc === null) {
@@ -148,7 +161,7 @@ final class PhpDocCoverageTest extends TestCase {
 
 				// Function or method declaration (skip closures without a name).
 				if ($tok->id === T_FUNCTION) {
-					$name = $this->nextIdentifier($tokens, $i + 1);
+					$name = wm_test_php_doc_coverage_test_nextIdentifier($tokens, $i + 1);
 
 					if ($name !== null) {
 						$atTopLevel  = $typeBodyDepth === null && $braceDepth === 0;
@@ -169,7 +182,7 @@ final class PhpDocCoverageTest extends TestCase {
 
 				// Class constant declaration.
 				if ($tok->id === T_CONST && $parenDepth === 0 && $typeBodyDepth !== null && $braceDepth === $typeBodyDepth) {
-					$name = $this->nextIdentifier($tokens, $i + 1);
+					$name = wm_test_php_doc_coverage_test_nextIdentifier($tokens, $i + 1);
 
 					if ($name !== null && $pendingDoc === null) {
 						$missing[] = sprintf('%s:%d missing PHPDoc on constant %s', $rel, $tok->line, $name);
@@ -208,15 +221,10 @@ final class PhpDocCoverageTest extends TestCase {
 			}
 		}
 
-		$this->assertSame([], $missing, "Symbols missing PHPDoc:\n" . implode("\n", $missing));
-	}
+		expect($missing)->toBe([], "Symbols missing PHPDoc:\n" . implode("\n", $missing));
+	});
 
-	/**
-	 * Verify plugin_rest has zero hard PHP imports of sibling plugins.
-	 *
-	 * @return void
-	 */
-	public function testZeroHardSiblingPluginImports(): void {
+it('zero hard sibling plugin imports', function () {
 		$root  = dirname(__DIR__, 2);
 		$files = [
 			$root . '/setup.php',
@@ -242,38 +250,10 @@ final class PhpDocCoverageTest extends TestCase {
 
 		foreach ($files as $path) {
 			$source = file_get_contents($path);
-			$this->assertIsString($source);
+			expect($source)->toBeString();
 
 			foreach ($forbidden as $pattern) {
-				$this->assertDoesNotMatchRegularExpression($pattern, $source, sprintf('Forbidden hard sibling plugin import in %s', $path));
+				expect($source)->not->toMatch($pattern);
 			}
 		}
-	}
-
-	/**
-	 * Find the next T_STRING identifier token immediately following a declaration keyword.
-	 *
-	 * @param list<\PhpToken> $tokens Token list.
-	 * @param int             $start  Starting token index.
-	 * @return string|null
-	 */
-	private function nextIdentifier(array $tokens, int $start): ?string {
-		$count = count($tokens);
-
-		for ($i = $start; $i < $count; $i++) {
-			$t = $tokens[$i];
-
-			if ($t->id === T_WHITESPACE || $t->id === T_COMMENT || $t->text === '&') {
-				continue;
-			}
-
-			if ($t->id === T_STRING) {
-				return $t->text;
-			}
-
-			return null;
-		}
-
-		return null;
-	}
-}
+	});
