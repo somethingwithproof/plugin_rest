@@ -21,7 +21,6 @@ declare(strict_types=1);
 
 namespace Somethingwithproof\Api\Tests\Unit\Http;
 
-use PHPUnit\Framework\TestCase;
 use Somethingwithproof\Api\Auth\TokenService;
 use Somethingwithproof\Api\Extension\ResourceRegistry;
 use Somethingwithproof\Api\Http\Request;
@@ -34,8 +33,8 @@ use Somethingwithproof\Api\Settings;
  * device graphs, custom methods, OpenAPI 3.1 generation, sibling extensions,
  * CORS, and YAML content negotiation.
  */
-final class RouterAndResourcesTest extends TestCase {
-	public function testTokenAndOperationListQueries(): void {
+
+it('token and operation list queries', function () {
 		$repo = InMemoryApiRepository::withDefaultFixtures();
 		$tokens = new TokenService($repo);
 		$admin = $tokens->create(1, 'bravo', ['read', 'write', 'admin'], null, [], 1700000000);
@@ -44,23 +43,18 @@ final class RouterAndResourcesTest extends TestCase {
 		$router = new Router($repo, new Settings(), new ResourceRegistry(), 'secret-key-0123456789abcdef01234567');
 		$query = ['filter' => 'userId = 1', 'order_by' => 'displayName desc', 'read_mask' => 'displayName'];
 		$list = $router->handle(new Request('GET', '/v1/tokens', $query, $auth), 1700000001);
-		$this->assertSame(200, $list->statusCode);
-		$this->assertSame(['bravo', 'alpha'], array_column($list->body['tokens'], 'displayName'));
+		expect($list->statusCode)->toBe(200);
+		expect(array_column($list->body['tokens'], 'displayName'))->toBe(['bravo', 'alpha']);
 		$query['filter'] = 'displayName = "alpha"';
 		$list = $router->handle(new Request('GET', '/v1/tokens', $query, $auth), 1700000001);
-		$this->assertSame(1, $list->body['totalSize']);
+		expect($list->body['totalSize'])->toBe(1);
 		foreach (['tokens', 'operations'] as $resource) {
 			$response = $router->handle(new Request('GET', '/v1/' . $resource, ['order_by' => 'unknown'], $auth), 1700000001);
-			$this->assertSame(400, $response->statusCode);
+			expect($response->statusCode)->toBe(400);
 		}
-	}
+	});
 
-	/**
-	 * Verify CRUD, pagination, filtering, ETags, and custom methods across core resources.
-	 *
-	 * @return void
-	 */
-	public function testCoreCollectionsEndToEnd(): void {
+it('core collections end to end', function () {
 		$repo   = InMemoryApiRepository::withDefaultFixtures();
 		$tokens = new TokenService($repo);
 		$admin  = $tokens->create(1, 'admin-pat', ['read', 'write', 'admin'], null, [], 1700000000);
@@ -69,115 +63,110 @@ final class RouterAndResourcesTest extends TestCase {
 
 		// Sites CRUD + pagination + read_mask + ETag.
 		$sCreate = $router->handle(new Request('POST', '/v1/sites', [], $auth + ['Content-Type' => 'application/json'], json_encode(['display_name' => 'West DC', 'city' => 'Seattle'], JSON_THROW_ON_ERROR)), 1700000010);
-		$this->assertSame(201, $sCreate->statusCode);
+		expect($sCreate->statusCode)->toBe(201);
 		$siteId   = (int) ($sCreate->body['id'] ?? 0);
 		$siteEtag = (string) ($sCreate->headers['ETag'] ?? '');
 
 		$sList = $router->handle(new Request('GET', '/v1/sites', ['page_size' => '1', 'order_by' => 'id asc', 'read_mask' => 'name,id,display_name'], $auth), 1700000011);
-		$this->assertSame(200, $sList->statusCode);
-		$this->assertSame(2, $sList->body['totalSize']);
-		$this->assertNotSame('', $sList->body['nextPageToken']);
+		expect($sList->statusCode)->toBe(200);
+		expect($sList->body['totalSize'])->toBe(2);
+		expect($sList->body['nextPageToken'])->not->toBe('');
 
 		// Reusing page_token with a different read_mask must fail closed (AIP-158 context binding).
 		$sBadMask = $router->handle(new Request('GET', '/v1/sites', ['page_size' => '1', 'order_by' => 'id asc', 'read_mask' => 'id', 'page_token' => (string) $sList->body['nextPageToken']], $auth), 1700000012);
-		$this->assertSame(400, $sBadMask->statusCode);
+		expect($sBadMask->statusCode)->toBe(400);
 
 		$sPage2 = $router->handle(new Request('GET', '/v1/sites', ['page_size' => '1', 'order_by' => 'id asc', 'read_mask' => 'name,id,display_name', 'page_token' => (string) $sList->body['nextPageToken']], $auth), 1700000012);
-		$this->assertSame(200, $sPage2->statusCode);
-		$this->assertSame('', $sPage2->body['nextPageToken']);
+		expect($sPage2->statusCode)->toBe(200);
+		expect($sPage2->body['nextPageToken'])->toBe('');
 
 		$sPatch = $router->handle(new Request('PATCH', '/v1/sites/' . $siteId, ['update_mask' => 'city'], $auth + ['Content-Type' => 'application/json', 'If-Match' => $siteEtag], json_encode(['city' => 'Bellevue'], JSON_THROW_ON_ERROR)), 1700000013);
-		$this->assertSame(200, $sPatch->statusCode);
-		$this->assertSame('Bellevue', $sPatch->body['city']);
+		expect($sPatch->statusCode)->toBe(200);
+		expect($sPatch->body['city'])->toBe('Bellevue');
 
 		$sDel = $router->handle(new Request('DELETE', '/v1/sites/' . $siteId, [], $auth), 1700000014);
-		$this->assertSame(204, $sDel->statusCode);
+		expect($sDel->statusCode)->toBe(204);
 
 		// Pollers, DataSources, Trees, Plugins GET/List.
-		$this->assertSame(200, $router->handle(new Request('GET', '/v1/pollers', [], $auth), 1700000015)->statusCode);
-		$this->assertSame(200, $router->handle(new Request('GET', '/v1/pollers/1', [], $auth), 1700000016)->statusCode);
-		$this->assertSame(200, $router->handle(new Request('GET', '/v1/dataSources', [], $auth), 1700000017)->statusCode);
-		$this->assertSame(200, $router->handle(new Request('GET', '/v1/dataSources/20', [], $auth), 1700000018)->statusCode);
-		$this->assertSame(200, $router->handle(new Request('GET', '/v1/trees', [], $auth), 1700000019)->statusCode);
-		$this->assertSame(200, $router->handle(new Request('GET', '/v1/trees/1', [], $auth), 1700000020)->statusCode);
-		$this->assertSame(200, $router->handle(new Request('GET', '/v1/plugins', [], $auth), 1700000021)->statusCode);
-		$this->assertSame(200, $router->handle(new Request('GET', '/v1/plugins/rest', [], $auth), 1700000022)->statusCode);
+		expect($router->handle(new Request('GET', '/v1/pollers', [], $auth), 1700000015)->statusCode)->toBe(200);
+		expect($router->handle(new Request('GET', '/v1/pollers/1', [], $auth), 1700000016)->statusCode)->toBe(200);
+		expect($router->handle(new Request('GET', '/v1/dataSources', [], $auth), 1700000017)->statusCode)->toBe(200);
+		expect($router->handle(new Request('GET', '/v1/dataSources/20', [], $auth), 1700000018)->statusCode)->toBe(200);
+		expect($router->handle(new Request('GET', '/v1/trees', [], $auth), 1700000019)->statusCode)->toBe(200);
+		expect($router->handle(new Request('GET', '/v1/trees/1', [], $auth), 1700000020)->statusCode)->toBe(200);
+		expect($router->handle(new Request('GET', '/v1/plugins', [], $auth), 1700000021)->statusCode)->toBe(200);
+		expect($router->handle(new Request('GET', '/v1/plugins/rest', [], $auth), 1700000022)->statusCode)->toBe(200);
 
 		// Devices CRUD + custom methods :disable, :enable, :reindex, :poll.
 		$dCreate = $router->handle(new Request('POST', '/v1/devices', [], $auth + ['Content-Type' => 'application/json'], json_encode(['description' => 'Edge Router', 'hostname' => '10.1.1.1'], JSON_THROW_ON_ERROR)), 1700000023);
-		$this->assertSame(201, $dCreate->statusCode);
+		expect($dCreate->statusCode)->toBe(201);
 		$devId = (int) ($dCreate->body['id'] ?? 0);
 
 		$dDisable = $router->handle(new Request('POST', '/v1/devices/' . $devId . ':disable', [], $auth), 1700000024);
-		$this->assertSame(200, $dDisable->statusCode);
-		$this->assertTrue($dDisable->body['disabled']);
+		expect($dDisable->statusCode)->toBe(200);
+		expect($dDisable->body['disabled'])->toBeTrue();
 
 		$dEnable = $router->handle(new Request('POST', '/v1/devices/' . $devId . ':enable', [], $auth), 1700000025);
-		$this->assertSame(200, $dEnable->statusCode);
-		$this->assertFalse($dEnable->body['disabled']);
+		expect($dEnable->statusCode)->toBe(200);
+		expect($dEnable->body['disabled'])->toBeFalse();
 
 		$dPoll = $router->handle(new Request('POST', '/v1/devices/' . $devId . ':poll', [], $auth), 1700000026);
-		$this->assertSame(202, $dPoll->statusCode);
+		expect($dPoll->statusCode)->toBe(202);
 		$opId = (string) ($dPoll->body['id'] ?? '');
-		$this->assertFalse($dPoll->body['done']);
+		expect($dPoll->body['done'])->toBeFalse();
 
 		// Operations GET, List, :cancel, DELETE.
-		$this->assertSame(200, $router->handle(new Request('GET', '/v1/operations/' . $opId, [], $auth), 1700000027)->statusCode);
-		$this->assertSame(200, $router->handle(new Request('GET', '/v1/operations', ['filter' => 'done = false'], $auth), 1700000028)->statusCode);
+		expect($router->handle(new Request('GET', '/v1/operations/' . $opId, [], $auth), 1700000027)->statusCode)->toBe(200);
+		expect($router->handle(new Request('GET', '/v1/operations', ['filter' => 'done = false'], $auth), 1700000028)->statusCode)->toBe(200);
 		$opCancel = $router->handle(new Request('POST', '/v1/operations/' . $opId . ':cancel', [], $auth), 1700000029);
-		$this->assertSame(200, $opCancel->statusCode);
-		$this->assertTrue($opCancel->body['done']);
-		$this->assertSame(204, $router->handle(new Request('DELETE', '/v1/operations/' . $opId, [], $auth), 1700000030)->statusCode);
+		expect($opCancel->statusCode)->toBe(200);
+		expect($opCancel->body['done'])->toBeTrue();
+		expect($router->handle(new Request('DELETE', '/v1/operations/' . $opId, [], $auth), 1700000030)->statusCode)->toBe(204);
 
 		// Nested device graphs + :render custom method.
 		$gList = $router->handle(new Request('GET', '/v1/devices/1/graphs', [], $auth), 1700000031);
-		$this->assertSame(200, $gList->statusCode);
-		$this->assertSame('devices/1/graphs/10', $gList->body['graphs'][0]['name']);
+		expect($gList->statusCode)->toBe(200);
+		expect($gList->body['graphs'][0]['name'])->toBe('devices/1/graphs/10');
 
 		$gGet = $router->handle(new Request('GET', '/v1/devices/1/graphs/10', [], $auth), 1700000032);
-		$this->assertSame(200, $gGet->statusCode);
+		expect($gGet->statusCode)->toBe(200);
 
 		$gRender = $router->handle(new Request('POST', '/v1/devices/1/graphs/10:render', [], $auth + ['Content-Type' => 'application/json'], json_encode(['format' => 'svg'], JSON_THROW_ON_ERROR)), 1700000033);
-		$this->assertSame(200, $gRender->statusCode);
-		$this->assertSame('image/svg+xml', $gRender->body['contentType']);
-		$this->assertStringStartsWith('/plugins/rest/api_view.php?', $gRender->body['renderUrl']);
-		$this->assertStringContainsString('image_format=svg', $gRender->body['renderUrl']);
-		$this->assertArrayNotHasKey('imageData', $gRender->body);
-		$this->assertSame(400, $router->handle(new Request('POST', '/v1/graphs/10:render', [], $auth, '{"includeImage":"yes"}'), 1700000033)->statusCode);
+		expect($gRender->statusCode)->toBe(200);
+		expect($gRender->body['contentType'])->toBe('image/svg+xml');
+		expect($gRender->body['renderUrl'])->toStartWith('/plugins/rest/api_view.php?');
+		expect($gRender->body['renderUrl'])->toContain('image_format=svg');
+		expect($gRender->body)->not->toHaveKey('imageData');
+		expect($router->handle(new Request('POST', '/v1/graphs/10:render', [], $auth, '{"includeImage":"yes"}'), 1700000033)->statusCode)->toBe(400);
 
 		// Empty JSON object "{}" is valid on :render (selects default PNG), while empty array "[]" fails 400.
 		$gRenderEmptyObj = $router->handle(new Request('POST', '/v1/devices/1/graphs/10:render', [], $auth + ['Content-Type' => 'application/json'], '{}'), 1700000033);
-		$this->assertSame(200, $gRenderEmptyObj->statusCode);
-		$this->assertSame('image/png', $gRenderEmptyObj->body['contentType']);
-		$this->assertSame(400, $router->handle(new Request('POST', '/v1/devices/1/graphs/10:render', [], $auth + ['Content-Type' => 'application/json'], '[]'), 1700000033)->statusCode);
+		expect($gRenderEmptyObj->statusCode)->toBe(200);
+		expect($gRenderEmptyObj->body['contentType'])->toBe('image/png');
+		expect($router->handle(new Request('POST', '/v1/devices/1/graphs/10:render', [], $auth + ['Content-Type' => 'application/json'], '[]'), 1700000033)->statusCode)->toBe(400);
 
 		// Case-insensitive Bearer scheme authenticates while preserving token bytes.
 		$lowerBearer = $router->handle(new Request('GET', '/v1/sites', [], ['Authorization' => 'bearer ' . $admin['token']]), 1700000033);
-		$this->assertSame(200, $lowerBearer->statusCode);
+		expect($lowerBearer->statusCode)->toBe(200);
 
 		// An explicit Authorization header cannot borrow a logged-in user's session.
-		$this->assertSame(400, $router->handle(new Request('GET', '/v1/sites', [], $auth, '', '127.0.0.1', true, 1))->statusCode);
-		$this->assertSame(401, $router->handle(new Request('GET', '/v1/sites', [], ['Authorization' => 'Bearer']))->statusCode);
+		expect($router->handle(new Request('GET', '/v1/sites', [], $auth, '', '127.0.0.1', true, 1))->statusCode)->toBe(400);
+		expect($router->handle(new Request('GET', '/v1/sites', [], ['Authorization' => 'Bearer']))->statusCode)->toBe(401);
 
 		// Tokens collection CRUD + :revoke.
 		$tCreate = $router->handle(new Request('POST', '/v1/tokens', [], $auth + ['Content-Type' => 'application/json'], json_encode(['display_name' => 'SubToken', 'scopes' => ['read'], 'ttl_days' => 30], JSON_THROW_ON_ERROR)), 1700000034);
-		$this->assertSame(201, $tCreate->statusCode);
+		expect($tCreate->statusCode)->toBe(201);
 		$subTokId = (string) ($tCreate->body['id'] ?? '');
-		$this->assertStringStartsWith('cacti_pat_', (string) ($tCreate->body['plainTextToken'] ?? ''));
+		expect((string) ($tCreate->body['plainTextToken'] ?? ''))->toStartWith('cacti_pat_');
 
-		$this->assertSame(200, $router->handle(new Request('GET', '/v1/tokens/' . $subTokId, [], $auth), 1700000035)->statusCode);
+		expect($router->handle(new Request('GET', '/v1/tokens/' . $subTokId, [], $auth), 1700000035)->statusCode)->toBe(200);
 		$tRevoke = $router->handle(new Request('POST', '/v1/tokens/' . $subTokId . ':revoke', [], $auth), 1700000036);
-		$this->assertSame(200, $tRevoke->statusCode);
-		$this->assertTrue($tRevoke->body['revoked']);
-		$this->assertSame(204, $router->handle(new Request('DELETE', '/v1/tokens/' . $subTokId, [], $auth), 1700000037)->statusCode);
-	}
+		expect($tRevoke->statusCode)->toBe(200);
+		expect($tRevoke->body['revoked'])->toBeTrue();
+		expect($router->handle(new Request('DELETE', '/v1/tokens/' . $subTokId, [], $auth), 1700000037)->statusCode)->toBe(204);
+	});
 
-	/**
-	 * Verify decoupled api_register_resources hook mounts sibling resources and adds them to /v1/openapi.json.
-	 *
-	 * @return void
-	 */
-	public function testDecoupledExtensionHookDiscoveryRoutingAndOpenApi(): void {
+it('decoupled extension hook discovery routing and open api', function () {
 		$repo     = InMemoryApiRepository::withDefaultFixtures();
 		$repo->userRealms[1][] = 'widgets_view.php';
 		$repo->userRealms[1][] = 'widgets_admin.php';
@@ -245,8 +234,8 @@ final class RouterAndResourcesTest extends TestCase {
 			],
 		]);
 
-		$this->assertCount(1, $registry->all());
-		$this->assertCount(1, $registry->faults());
+		expect($registry->all())->toHaveCount(1);
+		expect($registry->faults())->toHaveCount(1);
 
 		$tokens = new TokenService($repo);
 		$admin  = $tokens->create(1, 'ext-test', ['read', 'write', 'admin'], null, [], 1700000000);
@@ -254,49 +243,44 @@ final class RouterAndResourcesTest extends TestCase {
 		$router = new Router($repo, new Settings(), $registry, 'secret-key-0123456789abcdef01234567');
 
 		$list = $router->handle(new Request('GET', '/v1/mypluginWidgets', ['filter' => 'label = "Beta"'], $auth), 1700000010);
-		$this->assertSame(200, $list->statusCode);
-		$this->assertSame(1, $list->body['totalSize']);
+		expect($list->statusCode)->toBe(200);
+		expect($list->body['totalSize'])->toBe(1);
 
 		$created = $router->handle(new Request('POST', '/v1/mypluginWidgets', [], $auth + ['Content-Type' => 'application/json'], json_encode(['label' => 'Gamma'], JSON_THROW_ON_ERROR)), 1700000011);
-		$this->assertSame(201, $created->statusCode);
+		expect($created->statusCode)->toBe(201);
 
 		$updated = $router->handle(new Request('PATCH', '/v1/mypluginWidgets/w3', ['update_mask' => 'label'], $auth + ['Content-Type' => 'application/json'], json_encode(['label' => 'Gamma-2'], JSON_THROW_ON_ERROR)), 1700000012);
-		$this->assertSame(200, $updated->statusCode);
-		$this->assertSame('Gamma-2', $updated->body['label']);
+		expect($updated->statusCode)->toBe(200);
+		expect($updated->body['label'])->toBe('Gamma-2');
 
 		$deleted = $router->handle(new Request('DELETE', '/v1/mypluginWidgets/w3', [], $auth), 1700000013);
-		$this->assertSame(204, $deleted->statusCode);
+		expect($deleted->statusCode)->toBe(204);
 
 		// OpenAPI 3.1 spec automatically includes the dynamically registered collection.
 		$openapi = $router->handle(new Request('GET', '/v1/openapi.json', [], $auth), 1700000014);
-		$this->assertSame(200, $openapi->statusCode);
-		$this->assertSame('3.1.0', $openapi->body['openapi']);
-		$this->assertArrayHasKey('/v1/mypluginWidgets', $openapi->body['paths']);
-		$this->assertArrayHasKey('/v1/devices/{device}:poll', $openapi->body['paths']);
-		$this->assertSame('..', $openapi->body['servers'][0]['url']);
+		expect($openapi->statusCode)->toBe(200);
+		expect($openapi->body['openapi'])->toBe('3.1.0');
+		expect($openapi->body['paths'])->toHaveKey('/v1/mypluginWidgets');
+		expect($openapi->body['paths'])->toHaveKey('/v1/devices/{device}:poll');
+		expect($openapi->body['servers'][0]['url'])->toBe('..');
 		foreach ($openapi->body['paths'] as $template => $item) {
 			preg_match_all('/\{([a-zA-Z0-9_]+)\}/', $template, $matches);
 			$params = $item['parameters'] ?? [];
-			$this->assertSame($matches[1], array_column($params, 'name'), $template);
+			expect(array_column($params, 'name'))->toBe($matches[1], $template);
 			foreach ($params as $param) {
-				$this->assertSame('path', $param['in']);
-				$this->assertTrue($param['required']);
+				expect($param['in'])->toBe('path');
+				expect($param['required'])->toBeTrue();
 			}
 		}
 		$spec = $openapi->body['paths'];
 		$create = $spec['/v1/devices']['post']['requestBody']['content']['application/json']['schema'];
-		$this->assertSame(['description', 'hostname'], $create['required']);
+		expect($create['required'])->toBe(['description', 'hostname']);
 		$patch = $spec['/v1/mypluginWidgets/{mypluginWidget}']['patch']['requestBody']['content']['application/json']['schema'];
-		$this->assertArrayHasKey('update_mask', $patch['properties']);
-		$this->assertArrayHasKey('label', $patch['properties']);
-	}
+		expect($patch['properties'])->toHaveKey('update_mask');
+		expect($patch['properties'])->toHaveKey('label');
+	});
 
-	/**
-	 * Verify CORS allowlist rules, security headers, TLS enforcement, and YAML negotiation.
-	 *
-	 * @return void
-	 */
-	public function testSecurityHeadersCorsTlsAndYamlNegotiation(): void {
+it('security headers cors tls and yaml negotiation', function () {
 		$repo     = InMemoryApiRepository::withDefaultFixtures();
 		$tokens   = new TokenService($repo);
 		$admin    = $tokens->create(1, 'cors-test', ['read'], null, [], 1700000000);
@@ -311,51 +295,50 @@ final class RouterAndResourcesTest extends TestCase {
 
 		// Preflight OPTIONS emits allowlisted CORS headers including X-CSRF-Token.
 		$opt = $router->handle(new Request('OPTIONS', '/v1/sites', [], ['Origin' => 'https://ops.example.com'], '', '127.0.0.1', true), 1700000010);
-		$this->assertSame(204, $opt->statusCode);
-		$this->assertSame('https://ops.example.com', $opt->resolvedHeaders()['Access-Control-Allow-Origin']);
-		$this->assertSame('true', $opt->resolvedHeaders()['Access-Control-Allow-Credentials']);
-		$this->assertStringContainsString('X-CSRF-Token', $opt->resolvedHeaders()['Access-Control-Allow-Headers']);
-		$this->assertContains('X-Cacti-CSRF-Token', explode(', ', $opt->resolvedHeaders()['Access-Control-Allow-Headers']));
+		expect($opt->statusCode)->toBe(204);
+		expect($opt->resolvedHeaders()['Access-Control-Allow-Origin'])->toBe('https://ops.example.com');
+		expect($opt->resolvedHeaders()['Access-Control-Allow-Credentials'])->toBe('true');
+		expect($opt->resolvedHeaders()['Access-Control-Allow-Headers'])->toContain('X-CSRF-Token');
+		expect(explode(', ', $opt->resolvedHeaders()['Access-Control-Allow-Headers']))->toContain('X-Cacti-CSRF-Token');
 
 		// Non-allowlisted origin receives no Access-Control-Allow-Origin header.
 		$optBad = $router->handle(new Request('OPTIONS', '/v1/sites', [], ['Origin' => 'https://evil.example.net'], '', '127.0.0.1', true), 1700000011);
-		$this->assertArrayNotHasKey('Access-Control-Allow-Origin', $optBad->resolvedHeaders());
+		expect($optBad->resolvedHeaders())->not->toHaveKey('Access-Control-Allow-Origin');
 
 		// Non-HTTPS fails with 400 FAILED_PRECONDITION when requireTls=true.
 		$httpResp = $router->handle(new Request('GET', '/v1/sites', [], ['Authorization' => 'Bearer ' . $admin['token']], '', '127.0.0.1', false), 1700000012);
-		$this->assertSame(400, $httpResp->statusCode);
+		expect($httpResp->statusCode)->toBe(400);
 
 		// HTTPS + Accept: application/yaml emits YAML payload with security headers.
 		$yamlResp = $router->handle(new Request('GET', '/v1/sites', [], ['Authorization' => 'Bearer ' . $admin['token'], 'Accept' => 'application/yaml'], '', '127.0.0.1', true), 1700000013);
-		$this->assertSame(200, $yamlResp->statusCode);
+		expect($yamlResp->statusCode)->toBe(200);
 		$headers = $yamlResp->resolvedHeaders();
-		$this->assertSame('nosniff', $headers['X-Content-Type-Options']);
-		$this->assertSame('no-store', $headers['Cache-Control']);
-		$this->assertSame('application/yaml; charset=utf-8', $headers['Content-Type']);
-		$this->assertStringContainsString('totalSize: 1', $yamlResp->renderBody());
+		expect($headers['X-Content-Type-Options'])->toBe('nosniff');
+		expect($headers['Cache-Control'])->toBe('no-store');
+		expect($headers['Content-Type'])->toBe('application/yaml; charset=utf-8');
+		expect($yamlResp->renderBody())->toContain('totalSize: 1');
 
 		// RFC 9110 Accept quality weights: q=0 rejects YAML, higher JSON weight selects JSON, higher YAML weight selects YAML.
 		$qZeroResp = $router->handle(new Request('GET', '/v1/sites', [], ['Authorization' => 'Bearer ' . $admin['token'], 'Accept' => 'application/json, application/yaml;q=0'], '', '127.0.0.1', true), 1700000014);
-		$this->assertSame('application/json; charset=utf-8', $qZeroResp->resolvedHeaders()['Content-Type']);
+		expect($qZeroResp->resolvedHeaders()['Content-Type'])->toBe('application/json; charset=utf-8');
 
 		$qPrefYaml = $router->handle(new Request('GET', '/v1/sites', [], ['Authorization' => 'Bearer ' . $admin['token'], 'Accept' => 'application/json;q=0.5, application/yaml;q=0.9'], '', '127.0.0.1', true), 1700000015);
-		$this->assertSame('application/yaml; charset=utf-8', $qPrefYaml->resolvedHeaders()['Content-Type']);
+		expect($qPrefYaml->resolvedHeaders()['Content-Type'])->toBe('application/yaml; charset=utf-8');
 
 		$qWildcard = $router->handle(new Request('GET', '/v1/sites', [], ['Authorization' => 'Bearer ' . $admin['token'], 'Accept' => 'application/yaml, */*'], '', '127.0.0.1', true), 1700000016);
-		$this->assertSame('application/yaml; charset=utf-8', $qWildcard->resolvedHeaders()['Content-Type']);
+		expect($qWildcard->resolvedHeaders()['Content-Type'])->toBe('application/yaml; charset=utf-8');
 
 		// YAML mapping keys starting with reserved indicators (e.g. @type) are quoted for valid YAML 1.2.
 		$yamlWithAtType = \Somethingwithproof\Api\Http\Response::encodeYaml([
 			'metadata' => ['@type' => 'type.googleapis.com/cacti.api.v1.OperationMetadata', 'nested' => ['@key' => 'v']],
 		]);
-		$this->assertStringContainsString('"@type": "type.googleapis.com/cacti.api.v1.OperationMetadata"', $yamlWithAtType);
-		$this->assertStringContainsString('"@key": "v"', $yamlWithAtType);
+		expect($yamlWithAtType)->toContain('"@type": "type.googleapis.com/cacti.api.v1.OperationMetadata"');
+		expect($yamlWithAtType)->toContain('"@key": "v"');
 
 		// Wildcard "*" NEVER emits Access-Control-Allow-Credentials: true.
 		$wildcardSettings = new Settings(corsOrigins: ['*'], corsAllowCredentials: true);
 		$wildcardRouter   = new Router($repo, $wildcardSettings, new ResourceRegistry(), 'secret-key-0123456789abcdef01234567');
 		$wildResp         = $wildcardRouter->handle(new Request('OPTIONS', '/v1/sites', [], ['Origin' => 'https://any.example.com']), 1700000014);
-		$this->assertArrayNotHasKey('Access-Control-Allow-Origin', $wildResp->resolvedHeaders());
-		$this->assertArrayNotHasKey('Access-Control-Allow-Credentials', $wildResp->resolvedHeaders());
-	}
-}
+		expect($wildResp->resolvedHeaders())->not->toHaveKey('Access-Control-Allow-Origin');
+		expect($wildResp->resolvedHeaders())->not->toHaveKey('Access-Control-Allow-Credentials');
+	});
