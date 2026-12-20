@@ -43,8 +43,10 @@ use Somethingwithproof\Api\Settings;
  */
 
 it('setup lifecycle hooks and realm inheritance', function () {
+		require_once dirname(__DIR__) . '/database-stubs.php';
+
 		$GLOBALS['__setup_calls']             = [];
-		$GLOBALS['__db_cell']                 = 0;
+		$GLOBALS['__db_calls']                = [];
 		$GLOBALS['__current_page']            = 'api_view.php';
 		$GLOBALS['menu']                      = [];
 		$GLOBALS['tabs']                      = [];
@@ -58,17 +60,6 @@ it('setup lifecycle hooks and realm inheritance', function () {
 		$_SESSION = ['sess_user_id' => 1];
 
 		eval('
-			function db_fetch_cell_prepared($sql, $params = [], $col = "", $log = true, $db_conn = false) {
-				if (str_contains($sql, "information_schema.TABLES")) { return 1; }
-				return $GLOBALS["__db_cell"];
-			}
-			function db_fetch_row_prepared($sql, $params = [], $log = true, $db_conn = false) { return []; }
-			function db_fetch_assoc_prepared($sql, $params = [], $log = true, $db_conn = false) { return []; }
-			function db_execute_prepared($sql, $params = [], $log = true, $db_conn = false) {
-				$GLOBALS["__setup_calls"][] = $sql;
-				return true;
-			}
-			function api_plugin_db_table_create($plugin, $table, $data) { return true; }
 			function api_plugin_register_hook($plugin, $hook, $fn, $file, $enable = false) {
 				$GLOBALS["__setup_calls"][] = "hook:" . $hook;
 			}
@@ -156,8 +147,10 @@ it('setup lifecycle hooks and realm inheritance', function () {
 
 		$GLOBALS['__api_options']['api_uninstall_keep_tables'] = 'on';
 		plugin_rest_uninstall();
+		expect(end($GLOBALS['__db_calls']))->toBe(['exec', "DELETE FROM plugin_db_changes WHERE plugin = ? AND method = 'create'", ['rest']]);
 		$GLOBALS['__api_options']['api_uninstall_keep_tables'] = '';
 		plugin_rest_uninstall();
+		expect(end($GLOBALS['__db_calls']))->toBe(['exec', 'DELETE FROM settings WHERE name = ?', ['api_schema_version']]);
 	});
 
 it('router and resource error branches', function () {
