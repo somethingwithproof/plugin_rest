@@ -88,7 +88,7 @@ jobs:
       - name: Run unit, security, and PHPDoc tests with pcov coverage
         run: |
           set -euo pipefail
-          vendor/bin/phpunit -c phpunit.xml --coverage-clover clover.xml --coverage-text
+          vendor/bin/pest -c phpunit.xml --coverage-clover clover.xml --coverage-text
           php -r '
             $xml = simplexml_load_file("clover.xml");
             $metrics = $xml->project->metrics;
@@ -187,7 +187,7 @@ jobs:
         working-directory: cacti/plugins/rest
         env:
           CACTI_PATH: ${{ github.workspace }}/cacti
-        run: php -d auto_prepend_file=tests/preload-cacti.php vendor/bin/phpunit -c phpunit-integration.xml
+        run: php -d auto_prepend_file=tests/preload-cacti.php vendor/bin/pest -c phpunit-integration.xml
 
       - name: Smoke-test CLI commands
         working-directory: cacti

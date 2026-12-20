@@ -33,13 +33,16 @@ use Somethingwithproof\Api\Schema;
 
 it('cacti api repository prepared queries', function () {
 	$root = dirname(__DIR__, 3);
-	$cacti = dirname($root, 2);
 	$script = tempnam(sys_get_temp_dir(), 'rest-repo-');
 	$code = '<?php
-require ' . var_export($cacti . '/include/vendor/autoload.php', true) . ';
+require ' . var_export($root . '/vendor/autoload.php', true) . ';
 require ' . var_export($root . '/tests/bootstrap-unit.php', true) . ';
-use Somethingwithproof\\Rest\\Repository\\CactiApiRepository;
-use Somethingwithproof\\Rest\\Schema;
+// The isolated process needs PHPUnit configuration to format negated Pest assertions.
+(new PHPUnit\\TextUI\\Configuration\\Builder())->build([\'pest\', \'--no-configuration\']);
+use Somethingwithproof\\Api\\Aip\\FilterParser;
+use Somethingwithproof\\Api\\Aip\\OrderByParser;
+use Somethingwithproof\\Api\\Repository\\CactiApiRepository;
+use Somethingwithproof\\Api\\Schema;
 ' . '
 		$GLOBALS[\'__db_calls\'] = [];
 		$GLOBALS[\'__db_next\']  = [
