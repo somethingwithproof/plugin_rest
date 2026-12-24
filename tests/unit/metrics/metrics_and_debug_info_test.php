@@ -21,8 +21,6 @@ declare(strict_types=1);
 
 namespace Somethingwithproof\Api\Tests\Unit\Metrics;
 
-use PHPUnit\Framework\Attributes\RunInSeparateProcess;
-use PHPUnit\Framework\TestCase;
 use Somethingwithproof\Api\Aip\ErrorStatus;
 use Somethingwithproof\Api\Aip\IdempotencyStore;
 use Somethingwithproof\Api\Aip\OperationManager;
@@ -41,13 +39,8 @@ use Somethingwithproof\Api\Settings;
  * Unit tests for Cacti self-graphing script-server telemetry (ApiMetricsCollector,
  * scripts/ss_api_stats.php) and redacted doctor_register_debug_info snapshots.
  */
-final class MetricsAndDebugInfoTest extends TestCase {
-	/**
-	 * Verify ApiMetricsCollector counts every state dimension accurately and emits valid Cacti field:value pairs.
-	 *
-	 * @return void
-	 */
-	public function testMetricsCollectorCountsAndCactiFormatting(): void {
+
+it('metrics collector counts and cacti formatting', function () {
 		$now      = 1700005000;
 		$repo     = InMemoryApiRepository::withDefaultFixtures();
 		$tokens   = new TokenService($repo);
@@ -113,49 +106,41 @@ final class MetricsAndDebugInfoTest extends TestCase {
 		$collector = new ApiMetricsCollector($repo, $registry);
 		$snapshot  = $collector->collect($now);
 
-		$this->assertSame(2, $snapshot['active_tokens']);
-		$this->assertSame(1, $snapshot['revoked_tokens']);
-		$this->assertSame(1, $snapshot['operations_pending']);
-		$this->assertSame(2, $snapshot['operations_running']);
-		$this->assertSame(1, $snapshot['operations_failed']);
-		$this->assertSame(1, $snapshot['idempotency_keys']);
-		$this->assertSame(2, $snapshot['rate_limit_buckets']);
-		$this->assertSame(count(Router::CORE_COLLECTIONS) + 1, $snapshot['registered_collections']);
+		expect($snapshot['active_tokens'])->toBe(2);
+		expect($snapshot['revoked_tokens'])->toBe(1);
+		expect($snapshot['operations_pending'])->toBe(1);
+		expect($snapshot['operations_running'])->toBe(2);
+		expect($snapshot['operations_failed'])->toBe(1);
+		expect($snapshot['idempotency_keys'])->toBe(1);
+		expect($snapshot['rate_limit_buckets'])->toBe(2);
+		expect($snapshot['registered_collections'])->toBe(count(Router::CORE_COLLECTIONS) + 1);
 
 		$line = $collector->formatCactiOutput($now);
 		$expectedLine = sprintf(
 			'active_tokens:2 revoked_tokens:1 operations_pending:1 operations_running:2 operations_failed:1 idempotency_keys:1 rate_limit_buckets:2 registered_collections:%d',
 			count(Router::CORE_COLLECTIONS) + 1
 		);
-		$this->assertSame($expectedLine, $line);
+		expect($line)->toBe($expectedLine);
 
 		// Output must never contain raw token secrets, prefixes, or hashes.
-		$this->assertStringNotContainsString($tActive1['token'], $line);
-		$this->assertStringNotContainsString('cacti_pat_', $line);
-		$this->assertStringNotContainsString((string) $opRunningMeta['id'], $line);
+		expect($line)->not->toContain($tActive1['token']);
+		expect($line)->not->toContain('cacti_pat_');
+		expect($line)->not->toContain((string) $opRunningMeta['id']);
 
 		// Missing/invalid fields format as RRDtool unknown "U" rather than 0.
 		$unknown = ApiMetricsCollector::unknownOutput();
-		$this->assertSame(
-			'active_tokens:U revoked_tokens:U operations_pending:U operations_running:U operations_failed:U idempotency_keys:U rate_limit_buckets:U registered_collections:U',
-			$unknown
-		);
-		$this->assertSame($unknown, ApiMetricsCollector::formatSnapshot(['active_tokens' => -1, 'revoked_tokens' => 'bad']));
-	}
+		expect($unknown)->toBe('active_tokens:U revoked_tokens:U operations_pending:U operations_running:U operations_failed:U idempotency_keys:U rate_limit_buckets:U registered_collections:U');
+		expect(ApiMetricsCollector::formatSnapshot(['active_tokens' => -1, 'revoked_tokens' => 'bad']))->toBe($unknown);
+	});
 
-	/**
-	 * Verify DoctorChecks::debugInfo() returns a fully redacted diagnostic snapshot with zero secrets.
-	 *
-	 * @return void
-	 */
-	public function testDoctorDebugInfoIsRedactedAndSecretFree(): void {
+it('doctor debug info is redacted and secret free', function () {
 		$now      = 1700005000;
 		$repo     = InMemoryApiRepository::withDefaultFixtures();
 		$tokens   = new TokenService($repo);
 		$issued   = $tokens->create(1, 'prod-bot', ['read', 'write'], $now + 86400, ['10.0.0.0/8'], $now);
 		$rawToken = $issued['token'];
 		$stored   = $repo->findTokenById((string) $issued['resource']['id']);
-		$this->assertNotNull($stored);
+		expect($stored)->not->toBeNull();
 
 		$registry = new ResourceRegistry();
 		$registry->register(new ExtensionResourceDescriptor(
@@ -179,100 +164,95 @@ final class MetricsAndDebugInfoTest extends TestCase {
 			static fn (): int => $now
 		);
 
-		$this->assertCount(1, $sections);
+		expect($sections)->toHaveCount(1);
 		$section = $sections[0];
-		$this->assertSame('api.overview', $section['id']);
-		$this->assertSame('rest', $section['plugin']);
-		$this->assertSame('REST API (plugin_rest)', $section['label']);
-		$this->assertFalse($section['private']);
+		expect($section['id'])->toBe('api.overview');
+		expect($section['plugin'])->toBe('rest');
+		expect($section['label'])->toBe('REST API (plugin_rest)');
+		expect($section['private'])->toBeFalse();
 		$fields = $section['fields'];
 
 		foreach ($fields as $key => $field) {
-			$this->assertIsString($field['label'], 'Field label must be string: ' . $key);
-			$this->assertTrue(is_scalar($field['value']), 'Field value must be scalar: ' . $key);
+			expect($field['label'])->toBeString();
+			expect(is_scalar($field['value']))->toBeTrue();
 		}
 
-		$this->assertSame('0.1.0', $fields['version']['value']);
-		$this->assertSame(Schema::VERSION, $fields['schema_version']['value']);
-		$this->assertTrue($fields['redacted']['value']);
-		$this->assertSame('sha256_hashed_at_rest', $fields['secret_storage']['value']);
-		$this->assertSame(1, $fields['active_tokens']['value']);
-		$this->assertSame(count(Router::CORE_COLLECTIONS) + 1, $fields['registered_collections']['value']);
-		$this->assertStringContainsString('devices', (string) $fields['core_collections']['value']);
-		$this->assertSame('inventoryNodes', $fields['extension_collections']['value']);
-		$this->assertSame('inventory', $fields['extension_plugins']['value']);
-		$this->assertSame(1, $fields['extension_fault_count']['value']);
+		expect($fields['version']['value'])->toBe('0.1.0');
+		expect($fields['schema_version']['value'])->toBe(Schema::VERSION);
+		expect($fields['redacted']['value'])->toBeTrue();
+		expect($fields['secret_storage']['value'])->toBe('sha256_hashed_at_rest');
+		expect($fields['active_tokens']['value'])->toBe(1);
+		expect($fields['registered_collections']['value'])->toBe(count(Router::CORE_COLLECTIONS) + 1);
+		expect((string) $fields['core_collections']['value'])->toContain('devices');
+		expect($fields['extension_collections']['value'])->toBe('inventoryNodes');
+		expect($fields['extension_plugins']['value'])->toBe('inventory');
+		expect($fields['extension_fault_count']['value'])->toBe(1);
 
 		// Serialize entire snapshot and assert zero leakage of token plaintext, prefix, or hash.
 		$json = json_encode($sections, JSON_THROW_ON_ERROR);
-		$this->assertStringNotContainsString($rawToken, $json);
-		$this->assertStringNotContainsString($stored['token_hash'], $json);
-		$this->assertStringNotContainsString($stored['token_prefix'], $json);
-		$this->assertStringNotContainsString('cacti_pat_', $json);
-		$this->assertStringNotContainsString('api_page_token_secret', $json);
+		expect($json)->not->toContain($rawToken);
+		expect($json)->not->toContain($stored['token_hash']);
+		expect($json)->not->toContain($stored['token_prefix']);
+		expect($json)->not->toContain('cacti_pat_');
+		expect($json)->not->toContain('api_page_token_secret');
+	});
+
+it('script server entry point healthy and error fallback', function () {
+		$root   = dirname(__DIR__, 3);
+		$script = tempnam(sys_get_temp_dir(), 'rest-ss-');
+		file_put_contents($script, '<?php
+require ' . var_export($root . '/tests/bootstrap-unit.php', true) . ';
+$GLOBALS["__ss_throw"] = false;
+function db_fetch_row_prepared($sql, $params = [], $log = true, $db_conn = false) {
+	if ($GLOBALS["__ss_throw"]) {
+		throw new \RuntimeException("Simulated MariaDB outage");
 	}
-
-	/**
-	 * Verify scripts/ss_api_stats.php works in Cacti script-server mode and emits field:U on DB failure.
-	 *
-	 * @return void
-	 */
-	#[RunInSeparateProcess]
-	public function testScriptServerEntryPointHealthyAndErrorFallback(): void {
-		$GLOBALS['__ss_throw'] = false;
-
-		eval('
-			function db_fetch_row_prepared($sql, $params = [], $log = true, $db_conn = false) {
-				if ($GLOBALS["__ss_throw"]) {
-					throw new \RuntimeException("Simulated MariaDB outage");
-				}
-				if (str_contains($sql, "plugin_api_tokens")) {
-					return ["active_tokens" => 3, "expired_tokens" => 1, "revoked_tokens" => 2];
-				}
-				if (str_contains($sql, "plugin_api_operations")) {
-					return [
-						"pending_operations" => 4,
-						"operations_pending" => 1,
-						"operations_running" => 3,
-						"operations_failed"  => 2,
-						"stuck_operations"   => 0,
-					];
-				}
-				return [];
-			}
-			function db_fetch_cell_prepared($sql, $params = [], $col = "", $log = true, $db_conn = false) {
-				if ($GLOBALS["__ss_throw"]) {
-					throw new \RuntimeException("Simulated MariaDB outage");
-				}
-				if (str_contains($sql, "plugin_api_idempotency")) {
-					return 5;
-				}
-				if (str_contains($sql, "plugin_api_rate_limits")) {
-					return 7;
-				}
-				return 0;
-			}
-			function db_fetch_assoc_prepared($sql, $params = [], $log = true, $db_conn = false) {
-				return [];
-			}
-		');
-
-		// Simulate Cacti script_server.php loading the script without executing CLI entrypoint.
-		$called_by_script_server = true;
-		require_once dirname(__DIR__, 3) . '/scripts/ss_api_stats.php';
-
-		$out = ss_api_stats();
-		$this->assertSame(
-			sprintf(
+	if (str_contains($sql, "plugin_api_tokens")) {
+		return ["active_tokens" => 3, "expired_tokens" => 1, "revoked_tokens" => 2];
+	}
+	if (str_contains($sql, "plugin_api_operations")) {
+		return [
+			"pending_operations" => 4,
+			"operations_pending" => 1,
+			"operations_running" => 3,
+			"operations_failed"  => 2,
+			"stuck_operations"   => 0,
+		];
+	}
+	return [];
+}
+function db_fetch_cell_prepared($sql, $params = [], $col = "", $log = true, $db_conn = false) {
+	if ($GLOBALS["__ss_throw"]) {
+		throw new \RuntimeException("Simulated MariaDB outage");
+	}
+	if (str_contains($sql, "plugin_api_idempotency")) {
+		return 5;
+	}
+	if (str_contains($sql, "plugin_api_rate_limits")) {
+		return 7;
+	}
+	return 0;
+}
+function db_fetch_assoc_prepared($sql, $params = [], $log = true, $db_conn = false) {
+	return [];
+}
+$called_by_script_server = true;
+require_once ' . var_export($root . '/scripts/ss_api_stats.php', true) . ';
+$out = ss_api_stats();
+$GLOBALS["__ss_throw"] = true;
+$errOut = ss_api_stats();
+echo json_encode(["out" => $out, "errOut" => $errOut]);
+');
+		try {
+			exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($script) . ' 2>&1', $lines, $status);
+			expect($status)->toBe(0);
+			$data = json_decode(implode("\n", $lines), true, 16, JSON_THROW_ON_ERROR);
+			expect($data['out'])->toBe(sprintf(
 				'active_tokens:3 revoked_tokens:2 operations_pending:1 operations_running:3 operations_failed:2 idempotency_keys:5 rate_limit_buckets:7 registered_collections:%d',
 				count(Router::CORE_COLLECTIONS)
-			),
-			$out
-		);
-
-		// On DB failure, script-server must emit RRDtool "U" for every metric rather than 0.
-		$GLOBALS['__ss_throw'] = true;
-		$errOut                = ss_api_stats();
-		$this->assertSame(ApiMetricsCollector::unknownOutput(), $errOut);
-	}
-}
+			));
+			expect($data['errOut'])->toBe(ApiMetricsCollector::unknownOutput());
+		} finally {
+			@unlink($script);
+		}
+	});

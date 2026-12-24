@@ -21,7 +21,6 @@ declare(strict_types=1);
 
 namespace Somethingwithproof\Api\Tests\Security;
 
-use PHPUnit\Framework\TestCase;
 use Somethingwithproof\Api\Aip\ErrorStatus;
 use Somethingwithproof\Api\Auth\TokenService;
 use Somethingwithproof\Api\Extension\ResourceRegistry;
@@ -36,13 +35,8 @@ use Somethingwithproof\Api\Settings;
  * idempotency tampering, privilege escalation, IDOR across Cacti realms and
  * object ACLs, session CSRF enforcement, oversized payloads, and rate limits.
  */
-final class AdversarialSecurityTest extends TestCase {
-	/**
-	 * Verify SQL injection attempts in AIP-160 filter and AIP-132 order_by fail closed.
-	 *
-	 * @return void
-	 */
-	public function testSqlInjectionInFilterAndOrderByBlocked(): void {
+
+it('sql injection in filter and order by blocked', function () {
 		$repo   = InMemoryApiRepository::withDefaultFixtures();
 		$admin  = (new TokenService($repo))->create(1, 'sec', ['read', 'write', 'admin'], null, [], 1700000000);
 		$auth   = ['Authorization' => 'Bearer ' . $admin['token']];
@@ -58,20 +52,15 @@ final class AdversarialSecurityTest extends TestCase {
 
 		foreach ($payloads as $filter) {
 			$resp = $router->handle(new Request('GET', '/v1/devices', ['filter' => $filter], $auth), 1700000010);
-			$this->assertSame(400, $resp->statusCode, 'Filter payload must fail closed: ' . $filter);
-			$this->assertSame(ErrorStatus::INVALID_ARGUMENT, $resp->body['error']['status'] ?? null);
+			expect($resp->statusCode)->toBe(400, 'Filter payload must fail closed: ' . $filter);
+			expect($resp->body['error']['status'] ?? null)->toBe(ErrorStatus::INVALID_ARGUMENT);
 		}
 
 		$orderResp = $router->handle(new Request('GET', '/v1/devices', ['order_by' => 'id; DROP TABLE host'], $auth), 1700000011);
-		$this->assertSame(400, $orderResp->statusCode);
-	}
+		expect($orderResp->statusCode)->toBe(400);
+	});
 
-	/**
-	 * Verify mass-assignment fields outside update_mask are ignored and immutable fields are rejected.
-	 *
-	 * @return void
-	 */
-	public function testMassAssignmentBypassingUpdateMaskBlocked(): void {
+it('mass assignment bypassing update mask blocked', function () {
 		$repo   = InMemoryApiRepository::withDefaultFixtures();
 		$admin  = (new TokenService($repo))->create(1, 'sec', ['read', 'write', 'admin'], null, [], 1700000000);
 		$auth   = ['Authorization' => 'Bearer ' . $admin['token'], 'Content-Type' => 'application/json'];
@@ -85,8 +74,8 @@ final class AdversarialSecurityTest extends TestCase {
 			$auth,
 			json_encode(['id' => 999, 'status' => 99], JSON_THROW_ON_ERROR)
 		), 1700000010);
-		$this->assertSame(400, $immResp->statusCode);
-		$this->assertSame(ErrorStatus::INVALID_ARGUMENT, $immResp->body['error']['status'] ?? null);
+		expect($immResp->statusCode)->toBe(400);
+		expect($immResp->body['error']['status'] ?? null)->toBe(ErrorStatus::INVALID_ARGUMENT);
 
 		// Extra fields not listed in update_mask must be silently dropped (not mutated).
 		$patchResp = $router->handle(new Request(
@@ -96,18 +85,13 @@ final class AdversarialSecurityTest extends TestCase {
 			$auth,
 			json_encode(['location' => 'Rack B2', 'hostname' => 'evil.attacker.net', 'poller_id' => 99], JSON_THROW_ON_ERROR)
 		), 1700000011);
-		$this->assertSame(200, $patchResp->statusCode);
-		$this->assertSame('Rack B2', $patchResp->body['location']);
-		$this->assertSame('10.0.0.1', $patchResp->body['hostname']);
-		$this->assertSame(1, $patchResp->body['poller_id']);
-	}
+		expect($patchResp->statusCode)->toBe(200);
+		expect($patchResp->body['location'])->toBe('Rack B2');
+		expect($patchResp->body['hostname'])->toBe('10.0.0.1');
+		expect($patchResp->body['poller_id'])->toBe(1);
+	});
 
-	/**
-	 * Verify stale ETag returns 409 ABORTED and prevents lost updates on PATCH and DELETE.
-	 *
-	 * @return void
-	 */
-	public function testStaleEtagReturns409Aborted(): void {
+it('stale etag returns409 aborted', function () {
 		$repo   = InMemoryApiRepository::withDefaultFixtures();
 		$admin  = (new TokenService($repo))->create(1, 'sec', ['read', 'write', 'admin'], null, [], 1700000000);
 		$auth   = ['Authorization' => 'Bearer ' . $admin['token'], 'Content-Type' => 'application/json'];
@@ -120,20 +104,15 @@ final class AdversarialSecurityTest extends TestCase {
 			$auth + ['If-Match' => '"stale000000000000"'],
 			json_encode(['location' => 'Rack Z'], JSON_THROW_ON_ERROR)
 		), 1700000010);
-		$this->assertSame(409, $patch->statusCode);
-		$this->assertSame(ErrorStatus::ABORTED, $patch->body['error']['status'] ?? null);
+		expect($patch->statusCode)->toBe(409);
+		expect($patch->body['error']['status'] ?? null)->toBe(ErrorStatus::ABORTED);
 
 		$del = $router->handle(new Request('DELETE', '/v1/devices/1', [], $auth + ['If-Match' => '"stale000000000000"']), 1700000011);
-		$this->assertSame(409, $del->statusCode);
-		$this->assertNotNull($repo->getDevice(1));
-	}
+		expect($del->statusCode)->toBe(409);
+		expect($repo->getDevice(1))->not->toBeNull();
+	});
 
-	/**
-	 * Verify RBAC realm enforcement, Cacti per-object ACL isolation, and token scope escalation prevention.
-	 *
-	 * @return void
-	 */
-	public function testRbacObjectAclIdorAndPrivilegeEscalationBlocked(): void {
+it('rbac object acl idor and privilege escalation blocked', function () {
 		$repo                   = InMemoryApiRepository::withDefaultFixtures();
 		$repo->deniedDevices[2] = [1];
 		$repo->deniedGraphs[2]  = [10];
@@ -147,31 +126,31 @@ final class AdversarialSecurityTest extends TestCase {
 
 		// User 2 lacks sites.php realm -> 403 PERMISSION_DENIED.
 		$sitesResp = $router->handle(new Request('GET', '/v1/sites', [], ['Authorization' => 'Bearer ' . $viewer['token']]), 1700000010);
-		$this->assertSame(403, $sitesResp->statusCode);
+		expect($sitesResp->statusCode)->toBe(403);
 
 		// User 2 has host.php realm, but object ACL denies device 1 -> hidden in list, 403 on direct get.
 		$devList = $router->handle(new Request('GET', '/v1/devices', [], ['Authorization' => 'Bearer ' . $viewer['token']]), 1700000011);
-		$this->assertSame(200, $devList->statusCode);
-		$this->assertSame(0, $devList->body['totalSize']);
+		expect($devList->statusCode)->toBe(200);
+		expect($devList->body['totalSize'])->toBe(0);
 
 		$devGet = $router->handle(new Request('GET', '/v1/devices/1', [], ['Authorization' => 'Bearer ' . $viewer['token']]), 1700000012);
-		$this->assertSame(403, $devGet->statusCode);
+		expect($devGet->statusCode)->toBe(403);
 
 		// User 2 cannot access denied graph or tree directly.
-		$this->assertSame(403, $router->handle(new Request('GET', '/v1/graphs/10', [], ['Authorization' => 'Bearer ' . $viewer['token']]), 1700000013)->statusCode);
-		$this->assertSame(403, $router->handle(new Request('GET', '/v1/trees/1', [], ['Authorization' => 'Bearer ' . $viewer['token']]), 1700000014)->statusCode);
+		expect($router->handle(new Request('GET', '/v1/graphs/10', [], ['Authorization' => 'Bearer ' . $viewer['token']]), 1700000013)->statusCode)->toBe(403);
+		expect($router->handle(new Request('GET', '/v1/trees/1', [], ['Authorization' => 'Bearer ' . $viewer['token']]), 1700000014)->statusCode)->toBe(403);
 
 		// User 2 with data_sources.php realm cannot read data sources belonging to a denied device (IDOR blocked).
 		$repo->userRealms[2][] = 'data_sources.php';
 		$dsList                = $router->handle(new Request('GET', '/v1/dataSources', [], ['Authorization' => 'Bearer ' . $viewer['token']]), 1700000014);
-		$this->assertSame(200, $dsList->statusCode);
-		$this->assertSame(0, $dsList->body['totalSize']);
-		$this->assertSame(403, $router->handle(new Request('GET', '/v1/dataSources/20', [], ['Authorization' => 'Bearer ' . $viewer['token']]), 1700000014)->statusCode);
+		expect($dsList->statusCode)->toBe(200);
+		expect($dsList->body['totalSize'])->toBe(0);
+		expect($router->handle(new Request('GET', '/v1/dataSources/20', [], ['Authorization' => 'Bearer ' . $viewer['token']]), 1700000014)->statusCode)->toBe(403);
 
 		// User 2 cannot view or revoke User 1's token (IDOR blocked).
 		$adminTokenId = (string) $admin['resource']['id'];
-		$this->assertSame(403, $router->handle(new Request('GET', '/v1/tokens/' . $adminTokenId, [], ['Authorization' => 'Bearer ' . $vWrite['token']]), 1700000015)->statusCode);
-		$this->assertSame(403, $router->handle(new Request('POST', '/v1/tokens/' . $adminTokenId . ':revoke', [], ['Authorization' => 'Bearer ' . $vWrite['token']]), 1700000016)->statusCode);
+		expect($router->handle(new Request('GET', '/v1/tokens/' . $adminTokenId, [], ['Authorization' => 'Bearer ' . $vWrite['token']]), 1700000015)->statusCode)->toBe(403);
+		expect($router->handle(new Request('POST', '/v1/tokens/' . $adminTokenId . ':revoke', [], ['Authorization' => 'Bearer ' . $vWrite['token']]), 1700000016)->statusCode)->toBe(403);
 
 		// User 2 with write scope cannot mint an admin-scoped token (privilege escalation blocked).
 		$esc = $router->handle(new Request(
@@ -181,7 +160,7 @@ final class AdversarialSecurityTest extends TestCase {
 			['Authorization' => 'Bearer ' . $vWrite['token'], 'Content-Type' => 'application/json'],
 			json_encode(['display_name' => 'Escalate', 'scopes' => ['admin']], JSON_THROW_ON_ERROR)
 		), 1700000017);
-		$this->assertSame(403, $esc->statusCode);
+		expect($esc->statusCode)->toBe(403);
 
 		// Read-only token cannot perform write mutations.
 		$roWrite = $router->handle(new Request(
@@ -191,16 +170,10 @@ final class AdversarialSecurityTest extends TestCase {
 			['Authorization' => 'Bearer ' . $viewer['token'], 'Content-Type' => 'application/json'],
 			json_encode(['description' => 'Unauthorized', 'hostname' => '10.9.9.9'], JSON_THROW_ON_ERROR)
 		), 1700000018);
-		$this->assertSame(403, $roWrite->statusCode);
-	}
+		expect($roWrite->statusCode)->toBe(403);
+	});
 
-	/**
-	 * Verify CSRF protection on session-authenticated writes, oversized body rejection,
-	 * strict Content-Type enforcement, and IP brute-force rate limiting.
-	 *
-	 * @return void
-	 */
-	public function testSessionCsrfBodyLimitsContentTypeAndBruteForceRateLimit(): void {
+it('session csrf body limits content type and brute force rate limit', function () {
 		$repo     = InMemoryApiRepository::withDefaultFixtures();
 		$settings = new Settings(rateLimitPerMin: 2, maxBodyBytes: 128);
 		$router   = new Router(
@@ -220,7 +193,7 @@ final class AdversarialSecurityTest extends TestCase {
 			rawBody: json_encode(['display_name' => 'CSRF Site'], JSON_THROW_ON_ERROR),
 			sessionUserId: 1
 		), 1700000010);
-		$this->assertSame(403, $noCsrf->statusCode);
+		expect($noCsrf->statusCode)->toBe(403);
 
 		// Session-authenticated write with wrong Content-Type fails with 400.
 		$badCt = $router->handle(new Request(
@@ -230,7 +203,7 @@ final class AdversarialSecurityTest extends TestCase {
 			rawBody: '{"display_name":"Text"}',
 			sessionUserId: 1
 		), 1700000011);
-		$this->assertSame(400, $badCt->statusCode);
+		expect($badCt->statusCode)->toBe(400);
 
 		// Oversized body (> 128 bytes) fails with 400.
 		$tooBig = $router->handle(new Request(
@@ -240,24 +213,18 @@ final class AdversarialSecurityTest extends TestCase {
 			rawBody: json_encode(['display_name' => str_repeat('A', 200)], JSON_THROW_ON_ERROR),
 			sessionUserId: 1
 		), 1700000012);
-		$this->assertSame(400, $tooBig->statusCode);
+		expect($tooBig->statusCode)->toBe(400);
 
 		// Repeated invalid bearer tokens from the same IP trigger 429 RESOURCE_EXHAUSTED.
 		$badTok = 'cacti_pat_deadbeef_' . str_repeat('0', 48);
-		$this->assertSame(401, $router->handle(new Request('GET', '/v1/sites', [], ['Authorization' => 'Bearer ' . $badTok], '', '203.0.113.10'), 1700000020)->statusCode);
-		$this->assertSame(401, $router->handle(new Request('GET', '/v1/sites', [], ['Authorization' => 'Bearer ' . $badTok], '', '203.0.113.10'), 1700000021)->statusCode);
+		expect($router->handle(new Request('GET', '/v1/sites', [], ['Authorization' => 'Bearer ' . $badTok], '', '203.0.113.10'), 1700000020)->statusCode)->toBe(401);
+		expect($router->handle(new Request('GET', '/v1/sites', [], ['Authorization' => 'Bearer ' . $badTok], '', '203.0.113.10'), 1700000021)->statusCode)->toBe(401);
 		$rlResp = $router->handle(new Request('GET', '/v1/sites', [], ['Authorization' => 'Bearer ' . $badTok], '', '203.0.113.10'), 1700000022);
-		$this->assertSame(429, $rlResp->statusCode);
-		$this->assertArrayHasKey('Retry-After', $rlResp->resolvedHeaders());
-	}
+		expect($rlResp->statusCode)->toBe(429);
+		expect($rlResp->resolvedHeaders())->toHaveKey('Retry-After');
+	});
 
-	/**
-	 * Verify keyed token creation never persists plaintext secrets in idempotency storage,
-	 * idempotency replay re-checks caller authorization, and query-param changes conflict.
-	 *
-	 * @return void
-	 */
-	public function testIdempotencySecretRedactionReplayAuthAndQueryBinding(): void {
+it('idempotency secret redaction replay auth and query binding', function () {
 		$repo      = InMemoryApiRepository::withDefaultFixtures();
 		$tokens    = new TokenService($repo);
 		$writeTok  = $tokens->create(1, 'writer', ['read', 'write', 'admin'], null, [], 1700000000);
@@ -270,55 +237,48 @@ final class AdversarialSecurityTest extends TestCase {
 		$tokReqId   = '880e8400-e29b-41d4-a716-446655440001';
 		$tokPayload = json_encode(['display_name' => 'IdemToken', 'scopes' => ['read']], JSON_THROW_ON_ERROR);
 		$t1         = $router->handle(new Request('POST', '/v1/tokens', ['request_id' => $tokReqId], $writeAuth, $tokPayload), 1700000010);
-		$this->assertSame(201, $t1->statusCode);
+		expect($t1->statusCode)->toBe(201);
 		$plain = (string) ($t1->body['plainTextToken'] ?? '');
-		$this->assertStringStartsWith('cacti_pat_', $plain);
+		expect($plain)->toStartWith('cacti_pat_');
 
 		$cachedRec = $repo->getIdempotencyRecord('1:' . $tokReqId, 1700000011);
-		$this->assertNotNull($cachedRec);
-		$this->assertStringNotContainsString($plain, $cachedRec['response_json']);
-		$this->assertStringNotContainsString('plainTextToken', $cachedRec['response_json']);
+		expect($cachedRec)->not->toBeNull();
+		expect($cachedRec['response_json'])->not->toContain($plain);
+		expect($cachedRec['response_json'])->not->toContain('plainTextToken');
 
 		// Replay returns 201 without creating a duplicate token and without exposing plaintext secret.
 		$tokenCountBefore = count($repo->tokens);
 		$t2               = $router->handle(new Request('POST', '/v1/tokens', ['request_id' => $tokReqId], $writeAuth, $tokPayload), 1700000012);
-		$this->assertSame(201, $t2->statusCode);
-		$this->assertSame('true', $t2->headers['X-Idempotent-Replay'] ?? null);
-		$this->assertArrayNotHasKey('plainTextToken', $t2->body ?? []);
-		$this->assertSame($tokenCountBefore, count($repo->tokens));
+		expect($t2->statusCode)->toBe(201);
+		expect($t2->headers['X-Idempotent-Replay'] ?? null)->toBe('true');
+		expect($t2->body ?? [])->not->toHaveKey('plainTextToken');
+		expect(count($repo->tokens))->toBe($tokenCountBefore);
 
 		// Read-only token for the same user cannot replay a cached write response.
 		$siteReqId   = '880e8400-e29b-41d4-a716-446655440002';
 		$sitePayload = json_encode(['display_name' => 'Protected Site'], JSON_THROW_ON_ERROR);
 		$s1          = $router->handle(new Request('POST', '/v1/sites', ['request_id' => $siteReqId], $writeAuth, $sitePayload), 1700000020);
-		$this->assertSame(201, $s1->statusCode);
+		expect($s1->statusCode)->toBe(201);
 
 		$sReplayRo = $router->handle(new Request('POST', '/v1/sites', ['request_id' => $siteReqId], $readAuth, $sitePayload), 1700000021);
-		$this->assertSame(403, $sReplayRo->statusCode);
-		$this->assertSame(ErrorStatus::PERMISSION_DENIED, $sReplayRo->body['error']['status'] ?? null);
+		expect($sReplayRo->statusCode)->toBe(403);
+		expect($sReplayRo->body['error']['status'] ?? null)->toBe(ErrorStatus::PERMISSION_DENIED);
 
 		// Changing update_mask query param with the same request_id and body fails closed with 409 ABORTED.
 		$patchReqId   = '880e8400-e29b-41d4-a716-446655440003';
 		$patchPayload = json_encode(['city' => 'Austin', 'country' => 'US'], JSON_THROW_ON_ERROR);
 		$p1           = $router->handle(new Request('PATCH', '/v1/sites/1', ['request_id' => $patchReqId, 'update_mask' => 'city'], $writeAuth, $patchPayload), 1700000030);
-		$this->assertSame(200, $p1->statusCode);
+		expect($p1->statusCode)->toBe(200);
 
 		$p2 = $router->handle(new Request('PATCH', '/v1/sites/1', ['request_id' => $patchReqId, 'update_mask' => 'country'], $writeAuth, $patchPayload), 1700000031);
-		$this->assertSame(409, $p2->statusCode);
-		$this->assertSame(ErrorStatus::ABORTED, $p2->body['error']['status'] ?? null);
+		expect($p2->statusCode)->toBe(409);
+		expect($p2->body['error']['status'] ?? null)->toBe(ErrorStatus::ABORTED);
 
 		// Malformed CIDR suffix must never degrade to /0 wildcard match.
-		$this->assertFalse(TokenService::ipMatchesAnyCidr('192.168.1.1', ['10.0.0.1/abc']));
-	}
+		expect(TokenService::ipMatchesAnyCidr('192.168.1.1', ['10.0.0.1/abc']))->toBeFalse();
+	});
 
-	/**
-	 * Verify If-Match idempotency fingerprinting, bodyless 204 replay, deep/unserializable
-	 * extension replay safety, token scope-grant replay checks, post-DELETE ownership replay
-	 * checks, and fail-closed replay when an extension is disabled.
-	 *
-	 * @return void
-	 */
-	public function testIdempotencyIfMatch204OwnershipScopesAndDisabledExtensionReplay(): void {
+it('idempotency if match204 ownership scopes and disabled extension replay', function () {
 		$repo       = InMemoryApiRepository::withDefaultFixtures();
 		$repo->userRealms[1][] = 'ext_view.php';
 		$repo->userRealms[1][] = 'ext_write.php';
@@ -378,66 +338,65 @@ final class AdversarialSecurityTest extends TestCase {
 		$imBody   = json_encode(['city' => 'Denver'], JSON_THROW_ON_ERROR);
 
 		$im1 = $router->handle(new Request('PATCH', '/v1/sites/1', ['request_id' => $imReqId, 'update_mask' => 'city'], $adminAuth + ['If-Match' => $siteEtag], $imBody), 1700000011);
-		$this->assertSame(200, $im1->statusCode);
+		expect($im1->statusCode)->toBe(200);
 
 		$im2 = $router->handle(new Request('PATCH', '/v1/sites/1', ['request_id' => $imReqId, 'update_mask' => 'city'], $adminAuth + ['If-Match' => $siteEtag], $imBody), 1700000012);
-		$this->assertSame(200, $im2->statusCode);
-		$this->assertSame('true', $im2->headers['X-Idempotent-Replay'] ?? null);
+		expect($im2->statusCode)->toBe(200);
+		expect($im2->headers['X-Idempotent-Replay'] ?? null)->toBe('true');
 
 		$imBad = $router->handle(new Request('PATCH', '/v1/sites/1', ['request_id' => $imReqId, 'update_mask' => 'city'], $adminAuth + ['If-Match' => '"different"'], $imBody), 1700000013);
-		$this->assertSame(409, $imBad->statusCode);
+		expect($imBad->statusCode)->toBe(409);
 
 		// 2. Keyed 204 DELETE replays with null body, empty renderBody, and no Content-Type header.
 		$sNew    = $router->handle(new Request('POST', '/v1/sites', [], $adminAuth, json_encode(['display_name' => 'TempDel'], JSON_THROW_ON_ERROR)), 1700000014);
 		$delId   = (int) ($sNew->body['id'] ?? 0);
 		$delKey  = '990e8400-e29b-41d4-a716-446655440002';
 		$del1    = $router->handle(new Request('DELETE', '/v1/sites/' . $delId, ['request_id' => $delKey], $adminAuth), 1700000015);
-		$this->assertSame(204, $del1->statusCode);
+		expect($del1->statusCode)->toBe(204);
 		$del2    = $router->handle(new Request('DELETE', '/v1/sites/' . $delId, ['request_id' => $delKey], $adminAuth), 1700000016);
-		$this->assertSame(204, $del2->statusCode);
-		$this->assertNull($del2->body);
-		$this->assertSame('', $del2->renderBody());
-		$this->assertSame('true', $del2->headers['X-Idempotent-Replay'] ?? null);
-		$this->assertArrayNotHasKey('Content-Type', $del2->resolvedHeaders());
+		expect($del2->statusCode)->toBe(204);
+		expect($del2->body)->toBeNull();
+		expect($del2->renderBody())->toBe('');
+		expect($del2->headers['X-Idempotent-Replay'] ?? null)->toBe('true');
+		expect($del2->resolvedHeaders())->not->toHaveKey('Content-Type');
 
 		// 3. Token create with admin scope cannot be replayed by a write-only token of the same user.
 		$adminCreateKey  = '990e8400-e29b-41d4-a716-446655440003';
 		$adminCreateBody = json_encode(['display_name' => 'SubAdmin', 'scopes' => ['admin']], JSON_THROW_ON_ERROR);
-		$this->assertSame(201, $router->handle(new Request('POST', '/v1/tokens', ['request_id' => $adminCreateKey], $adminAuth, $adminCreateBody), 1700000020)->statusCode);
-		$this->assertSame(403, $router->handle(new Request('POST', '/v1/tokens', ['request_id' => $adminCreateKey], $writeAuth, $adminCreateBody), 1700000021)->statusCode);
+		expect($router->handle(new Request('POST', '/v1/tokens', ['request_id' => $adminCreateKey], $adminAuth, $adminCreateBody), 1700000020)->statusCode)->toBe(201);
+		expect($router->handle(new Request('POST', '/v1/tokens', ['request_id' => $adminCreateKey], $writeAuth, $adminCreateBody), 1700000021)->statusCode)->toBe(403);
 
 		// 4. Admin deleting user 2's token cannot replay the DELETE using a non-admin token after losing admin scope.
 		$u2TokId    = (string) $user2Tok['resource']['id'];
 		$delU2Key   = '990e8400-e29b-41d4-a716-446655440004';
-		$this->assertSame(204, $router->handle(new Request('DELETE', '/v1/tokens/' . $u2TokId, ['request_id' => $delU2Key], $adminAuth), 1700000025)->statusCode);
-		$this->assertSame(403, $router->handle(new Request('DELETE', '/v1/tokens/' . $u2TokId, ['request_id' => $delU2Key], $writeAuth), 1700000026)->statusCode);
+		expect($router->handle(new Request('DELETE', '/v1/tokens/' . $u2TokId, ['request_id' => $delU2Key], $adminAuth), 1700000025)->statusCode)->toBe(204);
+		expect($router->handle(new Request('DELETE', '/v1/tokens/' . $u2TokId, ['request_id' => $delU2Key], $writeAuth), 1700000026)->statusCode)->toBe(403);
 
 		// 5. Extension returning 66-level nested JSON commits and replays cleanly without failing depth limits.
 		$deepKey  = '990e8400-e29b-41d4-a716-446655440005';
 		$deepBody = json_encode(['mode' => 'deep'], JSON_THROW_ON_ERROR);
 		$d1       = $router->handle(new Request('POST', '/v1/extmodItems', ['request_id' => $deepKey], $adminAuth, $deepBody), 1700000030);
-		$this->assertSame(201, $d1->statusCode);
+		expect($d1->statusCode)->toBe(201);
 		$callsAfterDeep = $extCalls;
 		$d2       = $router->handle(new Request('POST', '/v1/extmodItems', ['request_id' => $deepKey], $adminAuth, $deepBody), 1700000031);
-		$this->assertSame(201, $d2->statusCode);
-		$this->assertSame('true', $d2->headers['X-Idempotent-Replay'] ?? null);
-		$this->assertSame($callsAfterDeep, $extCalls);
+		expect($d2->statusCode)->toBe(201);
+		expect($d2->headers['X-Idempotent-Replay'] ?? null)->toBe('true');
+		expect($extCalls)->toBe($callsAfterDeep);
 
 		// 6. Extension returning non-finite float records fallback sentinel so retry never re-executes committed handler.
 		$badFloatKey  = '990e8400-e29b-41d4-a716-446655440006';
 		$badFloatBody = json_encode(['mode' => 'badfloat'], JSON_THROW_ON_ERROR);
 		$bf1          = $router->handle(new Request('POST', '/v1/extmodItems', ['request_id' => $badFloatKey], $adminAuth, $badFloatBody), 1700000032);
-		$this->assertSame(500, $bf1->statusCode);
+		expect($bf1->statusCode)->toBe(500);
 		$callsAfterBad = $extCalls;
 		$bf2          = $router->handle(new Request('POST', '/v1/extmodItems', ['request_id' => $badFloatKey], $adminAuth, $badFloatBody), 1700000033);
-		$this->assertSame(500, $bf2->statusCode);
-		$this->assertSame($callsAfterBad, $extCalls);
+		expect($bf2->statusCode)->toBe(500);
+		expect($extCalls)->toBe($callsAfterBad);
 
 		// 7. Replay fails closed (404) after the extension plugin is disabled/unregistered.
 		$extKey        = '990e8400-e29b-41d4-a716-446655440007';
 		$extBody       = json_encode(['mode' => 'ok'], JSON_THROW_ON_ERROR);
-		$this->assertSame(201, $router->handle(new Request('POST', '/v1/extmodItems', ['request_id' => $extKey], $adminAuth, $extBody), 1700000034)->statusCode);
+		expect($router->handle(new Request('POST', '/v1/extmodItems', ['request_id' => $extKey], $adminAuth, $extBody), 1700000034)->statusCode)->toBe(201);
 		$disabledExtRouter = new Router($repo, new Settings(), new ResourceRegistry(), 'secret-key-0123456789abcdef01234567');
-		$this->assertSame(404, $disabledExtRouter->handle(new Request('POST', '/v1/extmodItems', ['request_id' => $extKey], $adminAuth, $extBody), 1700000035)->statusCode);
-	}
-}
+		expect($disabledExtRouter->handle(new Request('POST', '/v1/extmodItems', ['request_id' => $extKey], $adminAuth, $extBody), 1700000035)->statusCode)->toBe(404);
+	});

@@ -21,8 +21,6 @@ declare(strict_types=1);
 
 namespace Somethingwithproof\Api\Tests\Unit;
 
-use PHPUnit\Framework\Attributes\RunInSeparateProcess;
-use PHPUnit\Framework\TestCase;
 use Somethingwithproof\Api\Aip\ApiException;
 use Somethingwithproof\Api\Aip\FieldMask;
 use Somethingwithproof\Api\Aip\FilterParser;
@@ -43,16 +41,12 @@ use Somethingwithproof\Api\Settings;
  * Targeted edge-case, error-branch, and setup.php lifecycle tests ensuring
  * thorough verification across all core AIP, HTTP, extension, and hook paths.
  */
-final class CoverageBoostTest extends TestCase {
-	/**
-	 * Exercise setup.php Cacti lifecycle hooks, realm inheritance, and ecosystem callbacks.
-	 *
-	 * @return void
-	 */
-	#[RunInSeparateProcess]
-	public function testSetupLifecycleHooksAndRealmInheritance(): void {
+
+it('setup lifecycle hooks and realm inheritance', function () {
+		require_once dirname(__DIR__) . '/database-stubs.php';
+
 		$GLOBALS['__setup_calls']             = [];
-		$GLOBALS['__db_cell']                 = 0;
+		$GLOBALS['__db_calls']                = [];
 		$GLOBALS['__current_page']            = 'api_view.php';
 		$GLOBALS['menu']                      = [];
 		$GLOBALS['tabs']                      = [];
@@ -66,17 +60,6 @@ final class CoverageBoostTest extends TestCase {
 		$_SESSION = ['sess_user_id' => 1];
 
 		eval('
-			function db_fetch_cell_prepared($sql, $params = [], $col = "", $log = true, $db_conn = false) {
-				if (str_contains($sql, "information_schema.TABLES")) { return 1; }
-				return $GLOBALS["__db_cell"];
-			}
-			function db_fetch_row_prepared($sql, $params = [], $log = true, $db_conn = false) { return []; }
-			function db_fetch_assoc_prepared($sql, $params = [], $log = true, $db_conn = false) { return []; }
-			function db_execute_prepared($sql, $params = [], $log = true, $db_conn = false) {
-				$GLOBALS["__setup_calls"][] = $sql;
-				return true;
-			}
-			function api_plugin_db_table_create($plugin, $table, $data) { return true; }
 			function api_plugin_register_hook($plugin, $hook, $fn, $file, $enable = false) {
 				$GLOBALS["__setup_calls"][] = "hook:" . $hook;
 			}
@@ -90,56 +73,56 @@ final class CoverageBoostTest extends TestCase {
 		');
 
 		plugin_rest_install();
-		$this->assertTrue(plugin_rest_check_config());
-		$this->assertContains('hook:config_arrays', $GLOBALS['__setup_calls']);
-		$this->assertContains('realm:api_admin.php', $GLOBALS['__setup_calls']);
+		expect(plugin_rest_check_config())->toBeTrue();
+		expect($GLOBALS['__setup_calls'])->toContain('hook:config_arrays');
+		expect($GLOBALS['__setup_calls'])->toContain('realm:api_admin.php');
 
 		api_config_arrays();
-		$this->assertNotEmpty($GLOBALS['menu']);
+		expect($GLOBALS['menu'])->not->toBeEmpty();
 
 		$GLOBALS['__current_page'] = 'settings.php';
 		$nav                       = api_draw_navigation_text([]);
-		$this->assertArrayHasKey('api_view.php:', $nav);
-		$this->assertArrayHasKey('api', $GLOBALS['tabs']);
+		expect($nav)->toHaveKey('api_view.php:');
+		expect($GLOBALS['tabs'])->toHaveKey('api');
 
 		$GLOBALS['__current_page'] = 'api_view.php';
-		$this->assertTrue(api_page_allowed());
-		$this->assertTrue(api_page_start());
+		expect(api_page_allowed())->toBeTrue();
+		expect(api_page_start())->toBeTrue();
 
 		// Unauthenticated session defers non-admin realms cleanly.
 		$_SESSION = [];
 		api_auth_alternate_realms();
-		$this->assertSame(-1, $GLOBALS['user_auth_realm_filenames']['api_view.php']);
+		expect($GLOBALS['user_auth_realm_filenames']['api_view.php'])->toBe(-1);
 		$_SESSION = ['sess_user_id' => 1];
 		api_auth_alternate_realms();
 
 		$csrf = api_csrf_token();
-		$this->assertGreaterThanOrEqual(64, strlen($csrf));
-		$this->assertSame($csrf, api_csrf_token());
+		expect(strlen($csrf))->toBeGreaterThanOrEqual(64);
+		expect(api_csrf_token())->toBe($csrf);
 
 		$secret = api_page_token_secret();
-		$this->assertGreaterThanOrEqual(64, strlen($secret));
+		expect(strlen($secret))->toBeGreaterThanOrEqual(64);
 
 		$router = api_router();
-		$this->assertInstanceOf(Router::class, $router);
+		expect($router)->toBeInstanceOf(Router::class);
 
 		$casc = api_casc_register_providers([]);
-		$this->assertIsArray($casc);
-		$this->assertArrayHasKey('api', $casc);
+		expect($casc)->toBeArray();
+		expect($casc)->toHaveKey('api');
 
 		$checks = api_doctor_register_checks(['mode' => 'run', 'plugin' => 'rest']);
-		$this->assertIsArray($checks);
-		$this->assertArrayNotHasKey('mode', $checks);
-		$this->assertCount(4, $checks);
-		$this->assertSame('api.token_hygiene', $checks[0]['id']);
+		expect($checks)->toBeArray();
+		expect($checks)->not->toHaveKey('mode');
+		expect($checks)->toHaveCount(4);
+		expect($checks[0]['id'])->toBe('api.token_hygiene');
 
 		$debugInfo = api_doctor_register_debug_info(['plugin' => 'rest']);
-		$this->assertIsArray($debugInfo);
-		$this->assertArrayNotHasKey('plugin', $debugInfo);
-		$this->assertCount(1, $debugInfo);
-		$this->assertSame('api.overview', $debugInfo[0]['id']);
-		$this->assertSame('rest', $debugInfo[0]['plugin']);
-		$this->assertTrue($debugInfo[0]['fields']['redacted']['value'] ?? false);
+		expect($debugInfo)->toBeArray();
+		expect($debugInfo)->not->toHaveKey('plugin');
+		expect($debugInfo)->toHaveCount(1);
+		expect($debugInfo[0]['id'])->toBe('api.overview');
+		expect($debugInfo[0]['plugin'])->toBe('rest');
+		expect($debugInfo[0]['fields']['redacted']['value'] ?? false)->toBeTrue();
 
 		$captured = [];
 		$abReg    = new class ($captured) {
@@ -160,20 +143,17 @@ final class CoverageBoostTest extends TestCase {
 			}
 		};
 		api_abilities_register($abReg);
-		$this->assertCount(23, $captured);
+		expect($captured)->toHaveCount(23);
 
 		$GLOBALS['__api_options']['api_uninstall_keep_tables'] = 'on';
 		plugin_rest_uninstall();
+		expect(end($GLOBALS['__db_calls']))->toBe(['exec', "DELETE FROM plugin_db_changes WHERE plugin = ? AND method = 'create'", ['rest']]);
 		$GLOBALS['__api_options']['api_uninstall_keep_tables'] = '';
 		plugin_rest_uninstall();
-	}
+		expect(end($GLOBALS['__db_calls']))->toBe(['exec', 'DELETE FROM settings WHERE name = ?', ['api_schema_version']]);
+	});
 
-	/**
-	 * Exercise 404, 501, 400, and 503 error paths across all core resources and Router.
-	 *
-	 * @return void
-	 */
-	public function testRouterAndResourceErrorBranches(): void {
+it('router and resource error branches', function () {
 		$repo   = InMemoryApiRepository::withDefaultFixtures();
 		$admin  = (new TokenService($repo))->create(1, 'err-test', ['read', 'write', 'admin'], null, [], 1700000000);
 		$auth   = ['Authorization' => 'Bearer ' . $admin['token'], 'Content-Type' => 'application/json'];
@@ -181,52 +161,47 @@ final class CoverageBoostTest extends TestCase {
 
 		// Disabled API returns 503 UNAVAILABLE.
 		$disabledRouter = new Router($repo, new Settings(enabled: false), new ResourceRegistry(), 'secret');
-		$this->assertSame(503, $disabledRouter->handle(new Request('GET', '/v1/sites', [], $auth), 1700000010)->statusCode);
+		expect($disabledRouter->handle(new Request('GET', '/v1/sites', [], $auth), 1700000010)->statusCode)->toBe(503);
 
 		// Missing paths, bad methods, and unknown collections.
-		$this->assertSame(404, $router->handle(new Request('GET', '/v2/sites', [], $auth), 1700000010)->statusCode);
-		$this->assertSame(404, $router->handle(new Request('GET', '/v1/', [], $auth), 1700000010)->statusCode);
-		$this->assertSame(404, $router->handle(new Request('GET', '/v1/unknownCollection', [], $auth), 1700000010)->statusCode);
-		$this->assertSame(501, $router->handle(new Request('POST', '/v1/openapi.json', [], $auth), 1700000010)->statusCode);
-		$this->assertSame(501, $router->handle(new Request('GET', '/v1/devices/1:enable', [], $auth), 1700000010)->statusCode);
-		$this->assertSame(501, $router->handle(new Request('POST', '/v1/devices:bulk', [], $auth), 1700000010)->statusCode);
-		$this->assertSame(400, $router->handle(new Request('POST', '/v1/devices/1:BAD!', [], $auth), 1700000010)->statusCode);
+		expect($router->handle(new Request('GET', '/v2/sites', [], $auth), 1700000010)->statusCode)->toBe(404);
+		expect($router->handle(new Request('GET', '/v1/', [], $auth), 1700000010)->statusCode)->toBe(404);
+		expect($router->handle(new Request('GET', '/v1/unknownCollection', [], $auth), 1700000010)->statusCode)->toBe(404);
+		expect($router->handle(new Request('POST', '/v1/openapi.json', [], $auth), 1700000010)->statusCode)->toBe(501);
+		expect($router->handle(new Request('GET', '/v1/devices/1:enable', [], $auth), 1700000010)->statusCode)->toBe(501);
+		expect($router->handle(new Request('POST', '/v1/devices:bulk', [], $auth), 1700000010)->statusCode)->toBe(501);
+		expect($router->handle(new Request('POST', '/v1/devices/1:BAD!', [], $auth), 1700000010)->statusCode)->toBe(400);
 
 		// Read-only resources return 501 on POST, PATCH, DELETE, and unsupported custom methods.
 		foreach (['pollers', 'graphs', 'dataSources', 'trees', 'plugins'] as $col) {
-			$this->assertSame(501, $router->handle(new Request('POST', '/v1/' . $col, [], $auth, '{}'), 1700000010)->statusCode);
-			$this->assertSame(501, $router->handle(new Request('PATCH', '/v1/' . $col . '/1', ['update_mask' => 'name'], $auth, '{}'), 1700000010)->statusCode);
-			$this->assertSame(501, $router->handle(new Request('DELETE', '/v1/' . $col . '/1', [], $auth), 1700000010)->statusCode);
-			$this->assertSame(501, $router->handle(new Request('POST', '/v1/' . $col . '/1:bogus', [], $auth, '{}'), 1700000010)->statusCode);
+			expect($router->handle(new Request('POST', '/v1/' . $col, [], $auth, '{}'), 1700000010)->statusCode)->toBe(501);
+			expect($router->handle(new Request('PATCH', '/v1/' . $col . '/1', ['update_mask' => 'name'], $auth, '{}'), 1700000010)->statusCode)->toBe(501);
+			expect($router->handle(new Request('DELETE', '/v1/' . $col . '/1', [], $auth), 1700000010)->statusCode)->toBe(501);
+			expect($router->handle(new Request('POST', '/v1/' . $col . '/1:bogus', [], $auth, '{}'), 1700000010)->statusCode)->toBe(501);
 		}
 
 		// 404 Not Found across resources.
 		foreach (['/v1/sites/999', '/v1/pollers/999', '/v1/devices/999', '/v1/graphs/999', '/v1/devices/1/graphs/999', '/v1/dataSources/999', '/v1/trees/999', '/v1/plugins/nonexistent', '/v1/operations/missing', '/v1/tokens/missing'] as $path) {
-			$this->assertSame(404, $router->handle(new Request('GET', $path, [], $auth), 1700000010)->statusCode, 'Expected 404 for ' . $path);
+			expect($router->handle(new Request('GET', $path, [], $auth), 1700000010)->statusCode)->toBe(404, 'Expected 404 for ' . $path);
 		}
 
 		// Operations and tokens unsupported verbs + invalid payloads.
-		$this->assertSame(501, $router->handle(new Request('POST', '/v1/operations', [], $auth, '{}'), 1700000010)->statusCode);
-		$this->assertSame(501, $router->handle(new Request('PATCH', '/v1/operations/x', [], $auth, '{}'), 1700000010)->statusCode);
-		$this->assertSame(501, $router->handle(new Request('PATCH', '/v1/tokens/x', [], $auth, '{}'), 1700000010)->statusCode);
-		$this->assertSame(501, $router->handle(new Request('POST', '/v1/sites/1:bogus', [], $auth, '{}'), 1700000010)->statusCode);
-		$this->assertSame(501, $router->handle(new Request('POST', '/v1/devices/1:bogus', [], $auth, '{}'), 1700000010)->statusCode);
-		$this->assertSame(400, $router->handle(new Request('POST', '/v1/graphs/10:render', [], $auth, '{"format":"bmp"}'), 1700000010)->statusCode);
-		$this->assertSame(400, $router->handle(new Request('POST', '/v1/devices', [], $auth, '{}'), 1700000010)->statusCode);
-		$this->assertSame(400, $router->handle(new Request('POST', '/v1/sites', [], $auth, '{}'), 1700000010)->statusCode);
-		$this->assertSame(400, $router->handle(new Request('POST', '/v1/sites', [], $auth, '[1,2,3]'), 1700000010)->statusCode);
-		$this->assertSame(400, $router->handle(new Request('POST', '/v1/sites', [], $auth, '{bad-json'), 1700000010)->statusCode);
+		expect($router->handle(new Request('POST', '/v1/operations', [], $auth, '{}'), 1700000010)->statusCode)->toBe(501);
+		expect($router->handle(new Request('PATCH', '/v1/operations/x', [], $auth, '{}'), 1700000010)->statusCode)->toBe(501);
+		expect($router->handle(new Request('PATCH', '/v1/tokens/x', [], $auth, '{}'), 1700000010)->statusCode)->toBe(501);
+		expect($router->handle(new Request('POST', '/v1/sites/1:bogus', [], $auth, '{}'), 1700000010)->statusCode)->toBe(501);
+		expect($router->handle(new Request('POST', '/v1/devices/1:bogus', [], $auth, '{}'), 1700000010)->statusCode)->toBe(501);
+		expect($router->handle(new Request('POST', '/v1/graphs/10:render', [], $auth, '{"format":"bmp"}'), 1700000010)->statusCode)->toBe(400);
+		expect($router->handle(new Request('POST', '/v1/devices', [], $auth, '{}'), 1700000010)->statusCode)->toBe(400);
+		expect($router->handle(new Request('POST', '/v1/sites', [], $auth, '{}'), 1700000010)->statusCode)->toBe(400);
+		expect($router->handle(new Request('POST', '/v1/sites', [], $auth, '[1,2,3]'), 1700000010)->statusCode)->toBe(400);
+		expect($router->handle(new Request('POST', '/v1/sites', [], $auth, '{bad-json'), 1700000010)->statusCode)->toBe(400);
 
 		// Device reindex returns 202 Accepted.
-		$this->assertSame(202, $router->handle(new Request('POST', '/v1/devices/1:reindex', [], $auth), 1700000010)->statusCode);
-	}
+		expect($router->handle(new Request('POST', '/v1/devices/1:reindex', [], $auth), 1700000010)->statusCode)->toBe(202);
+	});
 
-	/**
-	 * Exercise parser, serializer, and extension descriptor validation edge cases.
-	 *
-	 * @return void
-	 */
-	public function testParserYamlAndExtensionValidationEdges(): void {
+it('parser yaml and extension validation edges', function () {
 		// YAML serializer handles scalars, nested lists, maps, null, booleans, floats, empty arrays.
 		$yaml = Response::encodeYaml([
 			'empty'  => [],
@@ -236,10 +211,10 @@ final class CoverageBoostTest extends TestCase {
 			'ratio'  => 1.5,
 			'items'  => [['id' => 1], 'plain'],
 		]);
-		$this->assertStringContainsString('flag: true', $yaml);
-		$this->assertStringContainsString('off: false', $yaml);
-		$this->assertStringContainsString('nil: null', $yaml);
-		$this->assertStringContainsString('empty: []', $yaml);
+		expect($yaml)->toContain('flag: true');
+		expect($yaml)->toContain('off: false');
+		expect($yaml)->toContain('nil: null');
+		expect($yaml)->toContain('empty: []');
 
 		// AIP parser error branches.
 		$badFilters = [
@@ -256,7 +231,7 @@ final class CoverageBoostTest extends TestCase {
 				FilterParser::parse($f);
 				$this->fail('Expected FilterParser to reject: ' . substr($f, 0, 30));
 			} catch (ApiException $e) {
-				$this->assertSame(400, $e->errorStatus->httpCode);
+				expect($e->errorStatus->httpCode)->toBe(400);
 			}
 		}
 
@@ -265,7 +240,7 @@ final class CoverageBoostTest extends TestCase {
 			SqlFilterCompiler::compile(FilterParser::parse('id > null'), ['id' => 'id']);
 			$this->fail('Expected > null rejection');
 		} catch (ApiException $e) {
-			$this->assertSame(400, $e->errorStatus->httpCode);
+			expect($e->errorStatus->httpCode)->toBe(400);
 		}
 
 		// OrderByParser edge rejections.
@@ -274,7 +249,7 @@ final class CoverageBoostTest extends TestCase {
 				OrderByParser::parse($ob, ['id' => 'id', 'name' => 'name']);
 				$this->fail('Expected OrderByParser rejection for ' . $ob);
 			} catch (ApiException $e) {
-				$this->assertSame(400, $e->errorStatus->httpCode);
+				expect($e->errorStatus->httpCode)->toBe(400);
 			}
 		}
 
@@ -283,14 +258,14 @@ final class CoverageBoostTest extends TestCase {
 			FieldMask::parse('', 'update_mask')->validateUpdateMask(['name'], 'sites');
 			$this->fail('Expected empty update_mask rejection');
 		} catch (ApiException $e) {
-			$this->assertSame(400, $e->errorStatus->httpCode);
+			expect($e->errorStatus->httpCode)->toBe(400);
 		}
 
 		try {
 			FieldMask::parse('secret_col', 'read_mask')->validateReadMask(['name'], 'sites');
 			$this->fail('Expected invalid read_mask rejection');
 		} catch (ApiException $e) {
-			$this->assertSame(400, $e->errorStatus->httpCode);
+			expect($e->errorStatus->httpCode)->toBe(400);
 		}
 
 		// PageToken malformed inputs.
@@ -299,7 +274,7 @@ final class CoverageBoostTest extends TestCase {
 				PageToken::decode($badTok, 'ctx', 'secret');
 				$this->fail('Expected PageToken rejection');
 			} catch (ApiException $e) {
-				$this->assertSame(400, $e->errorStatus->httpCode);
+				expect($e->errorStatus->httpCode)->toBe(400);
 			}
 		}
 
@@ -309,7 +284,7 @@ final class CoverageBoostTest extends TestCase {
 				ResourceName::parse($badRes);
 				$this->fail('Expected ResourceName rejection');
 			} catch (ApiException $e) {
-				$this->assertSame(400, $e->errorStatus->httpCode);
+				expect($e->errorStatus->httpCode)->toBe(400);
 			}
 		}
 
@@ -322,20 +297,14 @@ final class CoverageBoostTest extends TestCase {
 			['name' => 'goodslug3', 'file' => 'setup.php', 'function' => static fn (): string => 'not-array'],
 			['name' => 'goodslug4', 'file' => 'setup.php', 'function' => static fn (): array => ['not-descriptor']],
 		]);
-		$this->assertCount(5, $reg->faults());
+		expect($reg->faults())->toHaveCount(5);
 
-		$this->expectException(\InvalidArgumentException::class);
-		ExtensionResourceDescriptor::fromArray(['plugin' => 'other', 'collection' => 'fooItems', 'realm_read' => 'a.php', 'handlers' => ['list' => static fn (): array => []]], 'expected');
-	}
+		expect(static function (): void {
+			ExtensionResourceDescriptor::fromArray(['plugin' => 'other', 'collection' => 'fooItems', 'realm_read' => 'a.php', 'handlers' => ['list' => static fn (): array => []]], 'expected');
+		})->toThrow(\InvalidArgumentException::class);
+	});
 
-	/**
-	 * Exercise Request::fromGlobals, SqlFilterCompiler in-memory operators,
-	 * TokenService validation branches, CascProvider/DoctorChecks warning branches,
-	 * CliRunner options, and Router/Resource error edges to exceed 90% coverage.
-	 *
-	 * @return void
-	 */
-	public function testExtendedBranchCoverageAcrossCoreModules(): void {
+it('extended branch coverage across core modules', function () {
 		// Request::fromGlobals with mocked superglobals.
 		$origServer  = $_SERVER;
 		$origGet     = $_GET;
@@ -356,21 +325,21 @@ final class CoverageBoostTest extends TestCase {
 		try {
 			// Untrusted REMOTE_ADDR cannot spoof TLS via X-Forwarded-Proto.
 			$req = Request::fromGlobals(1024);
-			$this->assertSame('GET', $req->method);
-			$this->assertSame('/v1/devices', $req->path);
-			$this->assertSame('10', $req->queryParam('page_size'));
-			$this->assertFalse($req->isHttps);
-			$this->assertSame('10.1.2.3', $req->clientIp);
-			$this->assertSame(1, $req->sessionUserId);
+			expect($req->method)->toBe('GET');
+			expect($req->path)->toBe('/v1/devices');
+			expect($req->queryParam('page_size'))->toBe('10');
+			expect($req->isHttps)->toBeFalse();
+			expect($req->clientIp)->toBe('10.1.2.3');
+			expect($req->sessionUserId)->toBe(1);
 
 			// Trusted proxy CIDR honors X-Forwarded-Proto: https.
 			$trustedReq = Request::fromGlobals(1024, ['10.0.0.0/8']);
-			$this->assertTrue($trustedReq->isHttps);
+			expect($trustedReq->isHttps)->toBeTrue();
 
 			// Direct HTTPS server variable is always honored.
 			$_SERVER['HTTPS'] = 'on';
 			$directTlsReq     = Request::fromGlobals(1024);
-			$this->assertTrue($directTlsReq->isHttps);
+			expect($directTlsReq->isHttps)->toBeTrue();
 			unset($_SERVER['HTTPS']);
 
 			$_SERVER['CONTENT_LENGTH'] = '2048';
@@ -379,7 +348,7 @@ final class CoverageBoostTest extends TestCase {
 				Request::fromGlobals(1024);
 				$this->fail('Expected oversized Content-Length rejection');
 			} catch (ApiException $e) {
-				$this->assertSame(400, $e->errorStatus->httpCode);
+				expect($e->errorStatus->httpCode)->toBe(400);
 			}
 		} finally {
 			$_SERVER  = $origServer;
@@ -390,19 +359,19 @@ final class CoverageBoostTest extends TestCase {
 		// SqlFilterCompiler in-memory operators: <, <=, >, >=, !=, :, arrays, booleans, null.
 		$rec    = ['n' => 10, 's' => 'beta', 'b' => true, 'tags' => ['core', 'edge'], 'nil' => null];
 		$fields = ['n', 's', 'b', 'tags', 'nil'];
-		$this->assertTrue(SqlFilterCompiler::matchesRecord(FilterParser::parse('n < 20 AND n <= 10 AND n > 5 AND n >= 10'), $rec, $fields));
-		$this->assertTrue(SqlFilterCompiler::matchesRecord(FilterParser::parse('s > "alpha" AND s >= "beta" AND s < "gamma" AND s <= "beta"'), $rec, $fields));
-		$this->assertTrue(SqlFilterCompiler::matchesRecord(FilterParser::parse('s != "alpha" AND b = true AND nil = null AND tags : "edge"'), $rec, $fields));
-		$this->assertFalse(SqlFilterCompiler::matchesRecord(FilterParser::parse('nil : "x"'), $rec, $fields));
-		$this->assertTrue(SqlFilterCompiler::matchesRecord(FilterParser::parse('b = false'), ['b' => ''], $fields));
-		$this->assertFalse(SqlFilterCompiler::matchesRecord(FilterParser::parse('b = true'), ['b' => ['not-bool']], $fields));
+		expect(SqlFilterCompiler::matchesRecord(FilterParser::parse('n < 20 AND n <= 10 AND n > 5 AND n >= 10'), $rec, $fields))->toBeTrue();
+		expect(SqlFilterCompiler::matchesRecord(FilterParser::parse('s > "alpha" AND s >= "beta" AND s < "gamma" AND s <= "beta"'), $rec, $fields))->toBeTrue();
+		expect(SqlFilterCompiler::matchesRecord(FilterParser::parse('s != "alpha" AND b = true AND nil = null AND tags : "edge"'), $rec, $fields))->toBeTrue();
+		expect(SqlFilterCompiler::matchesRecord(FilterParser::parse('nil : "x"'), $rec, $fields))->toBeFalse();
+		expect(SqlFilterCompiler::matchesRecord(FilterParser::parse('b = false'), ['b' => ''], $fields))->toBeTrue();
+		expect(SqlFilterCompiler::matchesRecord(FilterParser::parse('b = true'), ['b' => ['not-bool']], $fields))->toBeFalse();
 
 		// PageToken non-numeric page_size and valid-HMAC corrupted-JSON payload.
 		try {
 			PageToken::clampPageSize('abc');
 			$this->fail('Expected non-numeric page_size rejection');
 		} catch (ApiException $e) {
-			$this->assertSame(400, $e->errorStatus->httpCode);
+			expect($e->errorStatus->httpCode)->toBe(400);
 		}
 
 		$badPayload = rtrim(strtr(base64_encode('not-json'), '+/', '-_'), '=');
@@ -412,7 +381,7 @@ final class CoverageBoostTest extends TestCase {
 			PageToken::decode($badPayload . '.' . $badSig, 'ctx', 'sec');
 			$this->fail('Expected corrupted JSON token rejection');
 		} catch (ApiException $e) {
-			$this->assertSame(400, $e->errorStatus->httpCode);
+			expect($e->errorStatus->httpCode)->toBe(400);
 		}
 
 		// TokenService validation branches.
@@ -434,14 +403,14 @@ final class CoverageBoostTest extends TestCase {
 				$fn();
 				$this->fail('Expected TokenService ApiException');
 			} catch (ApiException $e) {
-				$this->assertContains($e->errorStatus->httpCode, [400, 401, 404]);
+				expect([400, 401, 404])->toContain($e->errorStatus->httpCode);
 			}
 		}
 
-		$this->assertFalse(TokenService::ipMatchesAnyCidr('not-an-ip', ['10.0.0.0/8']));
-		$this->assertFalse(TokenService::ipMatchesAnyCidr('10.0.0.1', ['2001:db8::/32']));
-		$this->assertTrue(TokenService::ipMatchesAnyCidr('10.0.0.5', ['10.0.0.5']));
-		$this->assertTrue(TokenService::ipMatchesAnyCidr('10.0.0.5', ['10.0.0.0/29']));
+		expect(TokenService::ipMatchesAnyCidr('not-an-ip', ['10.0.0.0/8']))->toBeFalse();
+		expect(TokenService::ipMatchesAnyCidr('10.0.0.1', ['2001:db8::/32']))->toBeFalse();
+		expect(TokenService::ipMatchesAnyCidr('10.0.0.5', ['10.0.0.5']))->toBeTrue();
+		expect(TokenService::ipMatchesAnyCidr('10.0.0.5', ['10.0.0.0/29']))->toBeTrue();
 
 		// ResourceContext update_mask in body (string and array) + Router/Resource edge branches.
 		$admin  = $tokSvc->create(1, 'cov-admin', ['read', 'write', 'admin'], null, [], 1700000000);
@@ -457,25 +426,25 @@ final class CoverageBoostTest extends TestCase {
 
 		// Session auth valid write with CSRF + disabled session user.
 		$sessOk = $router->handle(new Request('POST', '/v1/sites', [], ['Content-Type' => 'application/json', 'X-CSRF-Token' => 'ok-csrf'], '{"display_name":"SessionSite"}', '127.0.0.1', false, 1), 1700000010);
-		$this->assertSame(201, $sessOk->statusCode);
+		expect($sessOk->statusCode)->toBe(201);
 		$sessDisabled = $router->handle(new Request('GET', '/v1/sites', [], [], '', '127.0.0.1', false, 3), 1700000011);
-		$this->assertSame(401, $sessDisabled->statusCode);
+		expect($sessDisabled->statusCode)->toBe(401);
 
 		// Body update_mask as array & as string + empty display_name/description/hostname rejections.
-		$this->assertSame(200, $router->handle(new Request('PATCH', '/v1/sites/1', [], $auth, '{"update_mask":["city"],"city":"SJC"}'), 1700000012)->statusCode);
-		$this->assertSame(400, $router->handle(new Request('PATCH', '/v1/sites/1', [], $auth, '{"update_mask":"display_name","display_name":""}'), 1700000013)->statusCode);
-		$this->assertSame(404, $router->handle(new Request('PATCH', '/v1/sites/999', ['update_mask' => 'city'], $auth, '{"city":"X"}'), 1700000014)->statusCode);
-		$this->assertSame(404, $router->handle(new Request('DELETE', '/v1/sites/999', [], $auth), 1700000015)->statusCode);
-		$this->assertSame(400, $router->handle(new Request('PATCH', '/v1/devices/1', ['update_mask' => 'description'], $auth, '{"description":""}'), 1700000016)->statusCode);
-		$this->assertSame(400, $router->handle(new Request('PATCH', '/v1/devices/1', ['update_mask' => 'hostname'], $auth, '{"hostname":""}'), 1700000017)->statusCode);
-		$this->assertSame(404, $router->handle(new Request('PATCH', '/v1/devices/999', ['update_mask' => 'location'], $auth, '{"location":"Z"}'), 1700000018)->statusCode);
-		$this->assertSame(404, $router->handle(new Request('DELETE', '/v1/devices/999', [], $auth), 1700000019)->statusCode);
-		$this->assertSame(404, $router->handle(new Request('POST', '/v1/devices/999:enable', [], $auth), 1700000020)->statusCode);
+		expect($router->handle(new Request('PATCH', '/v1/sites/1', [], $auth, '{"update_mask":["city"],"city":"SJC"}'), 1700000012)->statusCode)->toBe(200);
+		expect($router->handle(new Request('PATCH', '/v1/sites/1', [], $auth, '{"update_mask":"display_name","display_name":""}'), 1700000013)->statusCode)->toBe(400);
+		expect($router->handle(new Request('PATCH', '/v1/sites/999', ['update_mask' => 'city'], $auth, '{"city":"X"}'), 1700000014)->statusCode)->toBe(404);
+		expect($router->handle(new Request('DELETE', '/v1/sites/999', [], $auth), 1700000015)->statusCode)->toBe(404);
+		expect($router->handle(new Request('PATCH', '/v1/devices/1', ['update_mask' => 'description'], $auth, '{"description":""}'), 1700000016)->statusCode)->toBe(400);
+		expect($router->handle(new Request('PATCH', '/v1/devices/1', ['update_mask' => 'hostname'], $auth, '{"hostname":""}'), 1700000017)->statusCode)->toBe(400);
+		expect($router->handle(new Request('PATCH', '/v1/devices/999', ['update_mask' => 'location'], $auth, '{"location":"Z"}'), 1700000018)->statusCode)->toBe(404);
+		expect($router->handle(new Request('DELETE', '/v1/devices/999', [], $auth), 1700000019)->statusCode)->toBe(404);
+		expect($router->handle(new Request('POST', '/v1/devices/999:enable', [], $auth), 1700000020)->statusCode)->toBe(404);
 
 		// TokensResource list, cidr_allowlist, ttl_days bounds, admin cross-user creation.
-		$this->assertSame(200, $router->handle(new Request('GET', '/v1/tokens', [], $auth), 1700000021)->statusCode);
-		$this->assertSame(201, $router->handle(new Request('POST', '/v1/tokens', [], $auth, '{"display_name":"ForUser2","user_id":2,"scopes":["read"],"cidr_allowlist":["10.0.0.0/8"],"ttl_days":0}'), 1700000022)->statusCode);
-		$this->assertSame(400, $router->handle(new Request('POST', '/v1/tokens', [], $auth, '{"display_name":"BadTtl","ttl_days":99999}'), 1700000023)->statusCode);
+		expect($router->handle(new Request('GET', '/v1/tokens', [], $auth), 1700000021)->statusCode)->toBe(200);
+		expect($router->handle(new Request('POST', '/v1/tokens', [], $auth, '{"display_name":"ForUser2","user_id":2,"scopes":["read"],"cidr_allowlist":["10.0.0.0/8"],"ttl_days":0}'), 1700000022)->statusCode)->toBe(201);
+		expect($router->handle(new Request('POST', '/v1/tokens', [], $auth, '{"display_name":"BadTtl","ttl_days":99999}'), 1700000023)->statusCode)->toBe(400);
 
 		// DoctorChecks warning branches: expired tokens > 50, rate_limit_rows > 50000, wildcard+creds, faults.
 		$bloatedRepo = new InMemoryApiRepository();
@@ -497,8 +466,8 @@ final class CoverageBoostTest extends TestCase {
 			static fn (): ResourceRegistry => $faultReg,
 			static fn (): int => 500
 		);
-		$this->assertSame('warn', $docChecks[0]['status']);
-		$this->assertSame('warn', $docChecks[3]['status']);
+		expect($docChecks[0]['status'])->toBe('warn');
+		expect($docChecks[3]['status'])->toBe('warn');
 
 		// CascProvider error plan/apply + typed object registrar reflection path.
 		$cascDesc = \Somethingwithproof\Api\Integration\CascProvider::descriptor(
@@ -507,14 +476,13 @@ final class CoverageBoostTest extends TestCase {
 			}
 		);
 		$errPlan = ($cascDesc['plan'])(['api_rate_limit_per_min' => -5], []);
-		$this->assertSame('error', $errPlan[0]['operation']);
+		expect($errPlan[0]['operation'])->toBe('error');
 		$errApply = ($cascDesc['apply'])(['api_rate_limit_per_min' => -5], 'h', []);
-		$this->assertFalse($errApply['ok']);
+		expect($errApply['ok'])->toBeFalse();
 
 		// CliRunner space-separated flags, missing --id, and ApiException stderr formatting.
 		$cli = new \Somethingwithproof\Api\Cli\CliRunner($repo, new Settings(), new ResourceRegistry());
-		$this->assertSame(0, $cli->run(['token-create', '--user-id', '1', '--name', 'spaced', '--cidr', '10.0.0.0/8'], 1700000000)['exitCode']);
-		$this->assertSame(2, $cli->run(['token-revoke'], 1700000000)['exitCode']);
-		$this->assertSame(1, $cli->run(['token-revoke', '--id=missing-id'], 1700000000)['exitCode']);
-	}
-}
+		expect($cli->run(['token-create', '--user-id', '1', '--name', 'spaced', '--cidr', '10.0.0.0/8'], 1700000000)['exitCode'])->toBe(0);
+		expect($cli->run(['token-revoke'], 1700000000)['exitCode'])->toBe(2);
+		expect($cli->run(['token-revoke', '--id=missing-id'], 1700000000)['exitCode'])->toBe(1);
+	});

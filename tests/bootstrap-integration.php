@@ -24,5 +24,5 @@ if (defined('CACTI_CLI_ONLY')) {
 	return;
 }
 
-fwrite(STDERR, "Run integration tests with: php -d auto_prepend_file=tests/preload-cacti.php vendor/bin/phpunit -c phpunit-integration.xml\n");
+fwrite(STDERR, "Run integration tests with: php -d auto_prepend_file=tests/preload-cacti.php vendor/bin/pest -c phpunit-integration.xml\n");
 exit(2);

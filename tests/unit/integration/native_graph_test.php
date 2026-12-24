@@ -21,25 +21,22 @@ declare(strict_types=1);
 
 namespace Somethingwithproof\Api\Tests\Unit\Integration;
 
-use PHPUnit\Framework\TestCase;
 use Somethingwithproof\Api\Aip\ApiException;
 use Somethingwithproof\Api\Integration\GraphRenderer;
 
 /** Graph renderer format and size boundaries. */
-final class NativeGraphTest extends TestCase {
-	/** Both encodings must match the requested type, with the actual PNG header intact. */
-	public function testImageTypes(): void {
+
+it('image types', function () {
 		$png = "\x89PNG\r\n\x1A\nx";
 		$svg = '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"/>';
-		$this->assertSame($svg, GraphRenderer::validateImage($svg, 'svg'));
-		$this->assertSame($png, GraphRenderer::validateImage($png, 'png'));
+		expect(GraphRenderer::validateImage($svg, 'svg'))->toBe($svg);
+		expect(GraphRenderer::validateImage($png, 'png'))->toBe($png);
 		foreach ([[$png, 'svg'], [$svg, 'png'], ['', 'png'], [str_repeat('x', 716801), 'svg']] as [$bytes, $format]) {
 			try {
 				GraphRenderer::validateImage($bytes, $format);
 				$this->fail('An invalid image was accepted.');
 			} catch (ApiException $e) {
-				$this->assertContains($e->errorStatus->status, ['UNAVAILABLE', 'FAILED_PRECONDITION']);
+				expect(['UNAVAILABLE', 'FAILED_PRECONDITION'])->toContain($e->errorStatus->status);
 			}
 		}
-	}
-}
+	});
